@@ -177,3 +177,14 @@ An entry looks like this (only `name`, `kind`, `lat` and `lon` are required):
 - Never commit `node_modules/`, `dist/`, `.vercel/` or local screenshots (`shots/`)
 - Do not add paid services, analytics or new heavy dependencies
 - Deploys are automatic: merging to `master` deploys production on Vercel, and PRs get preview links
+
+## Note for Claude: desktop version pass (from Jessie, 2026-11-30)
+
+Jessie wants FlyHawaii.space to work well on desktop as well as phones. It stays one site, with the phone layout as the main design. Please:
+
+- Test wide windows (for example 1440x900 and 1920x1080) on the title splash, pilot select, job board, HUD, and cockpit and chase views
+- Make sure keyboard flying works and is easy to find (arrow keys or WASD, boost, landing), and show key hints on desktop only
+- Fix layout problems on wide screens: stretched art, tiny text, awkward menus
+- Keep phone behavior unchanged (412x915 with `?touch=1`)
+- Keep it free and light: no new paid services or heavy dependencies
+- Follow the style rules above, and note what you changed in the PR description
