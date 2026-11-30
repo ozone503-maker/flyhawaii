@@ -2,7 +2,7 @@
 
 A browser 3D game: fly a classic disc UFO over a true-scale Big Island of Hawaii, run delivery errands for local businesses and earn Kudoken (KDU). Built with Three.js and Vite, no game engine, no paid assets.
 
-Live: https://flyhawaii.vercel.app
+Live: https://flyhawaii.space
 
 Helping out with an AI assistant? Read [AGENTS.md](AGENTS.md) first. It has the code map, the game and style rules, and how to add songs, cutaway clips and businesses.
 
