@@ -41,6 +41,7 @@ Nominatim usage policy: at most one request per second, an identifying User-Agen
 | `source` | no, but please | Where the coordinates came from (OSM link or official site) |
 | `approx` | no | `true` when the coordinates are a placeholder |
 | `enabled` | no | `false` hides the place without deleting it |
+| `fruityPuppy` | no | `false` stops this place from handing out Fruity Puppy jobs. By default about half of all jobs from any pickup carry Fruity Puppy |
 
 ## Regulars and greeter lines
 
@@ -79,6 +80,10 @@ At load the game skips, with a `[destinations]` console warning:
 ## FlashTown HQ
 
 `flashtown-hq` is Jessie's exact pin in Mountain View. Every new shift takes off from there (if the pin is missing, the game falls back to the old Hilo start). After at least one delivery, the job board offers an optional flight home for a short shift summary and a small homecoming payout. Returning is never required.
+
+## Brobots Space Factory
+
+`brobots-space-factory` sits on the FlashTown HQ pin (same property). A real overhead photo of the property is draped on the terrain around it (see `public/art/flashtown-aerial.json`). Move its pin onto the factory building once Jessie points it out.
 
 ## A clip for one business
 

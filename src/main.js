@@ -27,12 +27,13 @@ import { formatLap } from './time-trial.js';
 import { createCombat } from './mantis3d.js';
 import { treeAt } from './trees.js';
 import { HALEMAUMAU } from './landmarks.js';
-import { normalizeDestinations, hqDestination, startCoords } from './destinations.js';
+import { normalizeDestinations, hqDestination, startCoords, isFruityPuppy } from './destinations.js';
 import { makeOffers, decorateOffer, formatEta, formatKm, REROLL_COOLDOWN, TAGS } from './job-offers.js';
 import { loadRegulars, saveRegulars, recordJob, getCount, tierFor, tipBonus, pickGreeting, mergeGreeterLines, REGULARS_KEY } from './regulars.js';
 import { homecomingBonus, isNearHq, emptyShift } from './shift.js';
 import { createRingField } from './ring-field.js';
 import { RING_TIERS, RINGS_ENABLED } from './rings.js';
+import { createAerialPatch } from './aerial-patch.js';
 import bundledDestinations from '../public/destinations/destinations.json';
 
 // ---------- constants ----------
@@ -109,6 +110,7 @@ let ocean = null, clouds = null, cloudVeil = null, landmarks3d = null, trees = n
 const MODES = ['deliver', 'tt', 'defend'];
 let gameMode = MODES.includes(params.get('mode')) ? params.get('mode') : (MODES.includes(localStorage.getItem('fh_mode')) ? localStorage.getItem('fh_mode') : 'deliver');
 let combat = null, firing = false;
+let aerial = null, debugCam = null, factoryLabel = null; // real overhead photo of FlashTown; debugCam: ?debug screenshot camera
 
 // ---------- terrain ----------
 let H, meta, SIZE, N;
@@ -323,6 +325,14 @@ function rerollJobs() {
   if (!board.open || board.cool > 0 || state.paused) return;
   board.cool = REROLL_COOLDOWN; openJobBoard({ reroll: true });
 }
+// Fruity Puppy jar for cargo cards: pink lid, white jar, label reading FRUITY PUPPY
+const FP_JAR_SVG = `<svg class="fp-jar" viewBox="0 0 40 46" aria-hidden="true" focusable="false">
+  <rect x="5" y="2" width="30" height="10" rx="3" fill="#ff5fae"/><rect x="5" y="9" width="30" height="3" fill="#d9418f"/>
+  <rect x="3" y="12" width="34" height="32" rx="6" fill="#fff4fa" stroke="#ffb3d9" stroke-width="1.5"/>
+  <rect x="3" y="20" width="34" height="16" fill="#ff8cc6"/>
+  <text x="20" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">FRUITY</text>
+  <text x="20" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">PUPPY</text>
+</svg>`;
 function renderJobBoard() {
   const wrap = $('jbCards'); wrap.innerHTML = '';
   if (!board.offers.length) { wrap.textContent = 'No jobs right now. Add places to public/destinations/destinations.json'; return; }
@@ -348,6 +358,7 @@ function renderJobBoard() {
     b.querySelector('.jb-eta').textContent = formatEta(o.etaSec);
     b.querySelector('.jb-dead').textContent = `${formatKm(o.deadheadKm)} to pickup`;
     b.querySelector('.jb-pkg').textContent = o.pkg;
+    if (isFruityPuppy(o.pkg)) { b.classList.add('fp'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', FP_JAR_SVG); }
     if (o.special) {
       const tagEl = b.querySelector('.jb-tag.special');
       if (tagEl) tagEl.textContent = o.specialName || 'Ohana run';
@@ -822,7 +833,7 @@ clipEls.sound?.addEventListener('click', () => {
   clipEls.video.play?.()?.catch?.(() => {});
 });
 
-function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.tokens, onEnd, bizId = '' } = {}) {
+function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.tokens, onEnd, bizId = '', jar = isFruityPuppy(state.job?.pkg) } = {}) {
   if (!cutscenesOn || !arrivalFx) return false;
   if (state.cut) endCutscene();
   const az = Math.atan2(camera.position.x - state.pos.x, camera.position.z - state.pos.z);
@@ -839,7 +850,7 @@ function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.token
     prepareClip(state.cut);
   }
   resetHeldControls();
-  arrivalFx.start(kind, pilot.id);
+  arrivalFx.start(kind, pilot.id, { jar });
   document.body.classList.add('cutscene');
   if (kind === 'delivery') {
     const layer = $('coinFx');
@@ -1136,9 +1147,10 @@ function step(dt, t) {
       state.delivered++; localStorage.setItem('fh_jobs', state.delivered);
       deliveryReward(gain, bonus, tip);
       const dropId = dropBiz.id; // clearJob() drops the job, the clip belongs to this drop-off
+      const jar = isFruityPuppy(state.job.pkg);
       clearJob();
       const after = () => openJobBoard();
-      if (!(cine && startCutscene('delivery', { fromTokens: before, toTokens: state.tokens, bizId: dropId, onEnd: () => afterArrival(dropBiz, 'delivery', after) }))) afterArrival(dropBiz, 'delivery', after);
+      if (!(cine && startCutscene('delivery', { fromTokens: before, toTokens: state.tokens, bizId: dropId, jar, onEnd: () => afterArrival(dropBiz, 'delivery', after) }))) afterArrival(dropBiz, 'delivery', after);
     }
   }
   // KDU rings: fly through the middle
@@ -1426,6 +1438,8 @@ function frame() {
   if (t - lastAmb > 0.25) { lastAmb = t; updateAmbience(); }
   if (air) { const near = air.update(t, state.running ? state.pos : null); if (state.running && !state.paused && !state.cut && near < 1.4 && t - lastTraffic > 30) { lastTraffic = t; toast('Traffic! Close call'); } }
   if (clouds) { const d = clouds.update(dt, camera.position); cloudVeil.style.opacity = (Math.min(1, d * 1.4) * 0.85).toFixed(3); }
+  if (factoryLabel) factoryLabel.visible = camera.position.distanceTo(factoryLabel.position) > 5.5; // out of the way on the pad
+  if (debugCam) { camera.position.set(...debugCam.p); camera.lookAt(...debugCam.l); window.__sky.position.copy(camera.position); }
   renderer.render(scene, camera);
 }
 
@@ -1461,7 +1475,12 @@ async function boot() {
   rgbAtFn = rgbAt;
   landmarks3d = createLandmarks({ scene, toWorld, groundY, elevM, unitM: UNIT_M, vex: VEXAG, isTouch, rgbAt, size: SIZE,
     falls: water?.falls || [], sunDir: sun.position });
-  trees = createTreeField({ scene, groundY, rgbAt, elevM, lonAt: (x) => fromWorld(x, 0).lon, unitM: UNIT_M, isTouch });
+  // Brobots Space Factory at FlashTown: real overhead photo (USGS, public domain) on the ground
+  if (!params.has('noaerial')) {
+    aerial = createAerialPatch({ scene, toWorld, groundY, maxAniso: renderer.capabilities.getMaxAnisotropy(), segments: isTouch ? 32 : 48,
+      liftAt: (x, z) => (streamer && streamer.heightM(x, z) != null ? 0.035 : 0.1) });
+  }
+  trees = createTreeField({ scene, groundY, rgbAt, elevM, lonAt: (x) => fromWorld(x, 0).lon, unitM: UNIT_M, isTouch, skip: aerial?.skipTree });
   air = createAirTraffic({ scene, toWorld, groundY, isTouch });
   sea = createSeaTraffic({ scene, toWorld, isTouch });
   rain = createRain({ scene, toWorld, isTouch });
@@ -1482,6 +1501,10 @@ async function boot() {
   // town name labels
   for (const t of TOWNS) { const l = makeLabel(t.town, '#ffffff'); l.material.depthTest = true; l.scale.set(l.userData.aspect * 1.6, 1.6, 1); seat(l, t.w.x, t.w.y, 4); scene.add(l); }
   // Landmark names live on the photo-sign captions and the discovery toast, not giant floating banners or white poles.
+  { // Brobots Space Factory name over the FlashTown property
+    const fac = destLib.list.find((d) => d.id === 'brobots-space-factory');
+    if (fac) { const w = toWorld(fac.lat, fac.lon), l = makeLabel(fac.name, '#ffd7a8'); l.material.depthTest = true; l.scale.set(l.userData.aspect * 0.5, 0.5, 1); seat(l, w.x, w.y, 1.6); scene.add(l); factoryLabel = l; }
+  }
   for (const lm of LANDMARKS) snapPeak(lm);
   window.__landmarks = LANDMARKS;
   if (RINGS_ENABLED) {
@@ -1493,14 +1516,14 @@ async function boot() {
   if (manifest && !params.has('nochunks')) {
     const ring = Number(params.get('ring') || 2);
     streamer = new ChunkStreamer({ scene, manifest, world: { toWorld }, water, ring, unitM: UNIT_M / VEXAG,
-      maxAniso: renderer.capabilities.getMaxAnisotropy(), onLoad: () => { reseat(); landmarks3d?.reseat(); trees?.reseat(); },
+      maxAniso: renderer.capabilities.getMaxAnisotropy(), onLoad: () => { reseat(); landmarks3d?.reseat(); trees?.reseat(); aerial?.reseat(); },
       patchMaterial: (m) => addSnow(m, SNOW_LINE_M / UNIT_M * VEXAG) });
   }
   spawnAtStart();
   $('tokenCount').textContent = state.tokens.toLocaleString();
   updateMissionText();
   startBtn.disabled = false; $('loading').textContent = '';
-  if (params.has('debug')) window.__fh = { get trees() { return trees; }, get air() { return air; }, get sea() { return sea; }, get seaLife() { return seaLife; }, get rain() { return rain; }, get daylight() { return daylight; }, state, target, TOWNS, destLib, board, openJobBoard, acceptOffer, clearJob, get ringField() { return ringField; }, updateMissionText, streamer, COVER, groundY, attractions, toWorld, get ufo() { return ufo; }, get pilot() { return pilot; }, startCutscene, skipCutscene, get arrivalFx() { return arrivalFx; }, camera, scene, get beacons() { return { beaconPick, beaconDrop }; }, clipLib, get clipPlaying() { return clipPlaying; }, cdPlayer, get regulars() { return regulars; }, setRegulars(raw) { regulars = loadRegulars(raw); persistRegulars(); return regulars; }, showGreeter, dismissGreeter, afterArrival, openShiftSummary, closeShiftSummary, startHomeLeg, spawnAtStart, shift, startCoords, hqDestination, get tt() { return tt; }, get combat() { return combat; }, makeOffers, renderJobBoard, updateHomeButton };
+  if (params.has('debug')) window.__fh = { get trees() { return trees; }, get air() { return air; }, get sea() { return sea; }, get seaLife() { return seaLife; }, get rain() { return rain; }, get daylight() { return daylight; }, state, target, TOWNS, destLib, board, openJobBoard, acceptOffer, clearJob, get ringField() { return ringField; }, updateMissionText, streamer, COVER, groundY, attractions, toWorld, get ufo() { return ufo; }, get pilot() { return pilot; }, startCutscene, skipCutscene, get arrivalFx() { return arrivalFx; }, camera, scene, get beacons() { return { beaconPick, beaconDrop }; }, clipLib, get clipPlaying() { return clipPlaying; }, cdPlayer, get regulars() { return regulars; }, setRegulars(raw) { regulars = loadRegulars(raw); persistRegulars(); return regulars; }, showGreeter, dismissGreeter, afterArrival, openShiftSummary, closeShiftSummary, startHomeLeg, spawnAtStart, shift, startCoords, hqDestination, get tt() { return tt; }, get combat() { return combat; }, makeOffers, renderJobBoard, updateHomeButton, get aerial() { return aerial; }, setDebugCam(c) { debugCam = c; } };
   if (params.has('autostart')) startGame();
 }
 // Title cover: shows on load until a tap, click or key. Skipped when a test autostarts.

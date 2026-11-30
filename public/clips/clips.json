@@ -7,6 +7,12 @@
       "when": "delivery"
     },
     {
+      "id": "thanks-brobots-space-factory",
+      "file": "flashtown-hq.mp4",
+      "biz": "brobots-space-factory",
+      "when": "delivery"
+    },
+    {
       "id": "thanks-kona-farmers-market",
       "file": "kona-farmers-market.mp4",
       "biz": "kona-farmers-market",
@@ -142,6 +148,12 @@
       "id": "pickup-flashtown-hq",
       "file": "pickup-flashtown-hq.mp4",
       "biz": "flashtown-hq",
+      "when": "pickup"
+    },
+    {
+      "id": "pickup-brobots-space-factory",
+      "file": "pickup-flashtown-hq.mp4",
+      "biz": "brobots-space-factory",
       "when": "pickup"
     },
     {

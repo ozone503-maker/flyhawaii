@@ -42,10 +42,10 @@ function shrubGeo() {
 }
 
 /**
- * ctx: { scene, groundY(x, z), rgbAt(x, z) -> [r, g, b], elevM(x, z), lonAt(x), unitM, isTouch }
+ * ctx: { scene, groundY(x, z), rgbAt(x, z) -> [r, g, b], elevM(x, z), lonAt(x), unitM, isTouch, skip(x, z) }
  */
 export function createTreeField(ctx) {
-  const { scene, groundY, rgbAt, elevM, lonAt, unitM, isTouch } = ctx;
+  const { scene, groundY, rgbAt, elevM, lonAt, unitM, isTouch, skip = null } = ctx;
   const cellU = 4, spacingU = isTouch ? 0.75 : 0.6, radiusU = isTouch ? 34 : 52;
   const maxN = isTouch ? 7000 : 18000;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -73,6 +73,7 @@ export function createTreeField(ctx) {
       const key = i + ',' + j; want.add(key);
       let list = cache.get(key); if (!list) { list = treesInCell(i, j, cellU, spacingU, sample); cache.set(key, list); }
       for (const t of list) {
+        if (skip && skip(t.x, t.z)) continue; // real photo shows its own canopy and rooftops here
         const k = kinds[t.kind]; if (n[t.kind] >= k.mesh.instanceMatrix.count) continue;
         const s = k.h / unitM * EX * t.s;
         q.setFromAxisAngle(up, t.c * 6.283);

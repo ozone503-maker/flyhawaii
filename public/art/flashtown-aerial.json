@@ -1,0 +1,17 @@
+{
+  "file": "flashtown-aerial.webp",
+  "what": "Overhead orthophoto of the FlashTown property in Mountain View, Hawaii (home of the Brobots Space Factory), draped on the terrain around the FlashTown HQ pin",
+  "center": { "lat": 19.48148, "lon": -155.098468 },
+  "bbox": { "west": -155.101327, "south": 19.478784, "east": -155.095609, "north": 19.484176, "crs": "EPSG:4326" },
+  "sizeM": { "x": 600, "y": 600 },
+  "source": "USGS The National Map, USGS NAIP Plus (NAIP and high resolution orthoimagery), ImageServer exportImage",
+  "sourceUrl": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage?bbox=-155.101327,19.478785,-155.095609,19.484175&bboxSR=4326&size=1086,1024&imageSR=4326&format=jpg&f=image",
+  "serviceCredit": "USGS, USDA, The National Map: Orthoimagery",
+  "license": "Public domain (US Government work, USGS and USDA). No permission or fee needed; credit requested",
+  "downloaded": "2026-11-30",
+  "downloadPx": [1086, 1024],
+  "shippedPx": [1024, 1024],
+  "metersPerPixel": 0.59,
+  "nativeResolutionM": 0.3,
+  "processing": "Resized to 1024x1024, brightened slightly, blue-magenta cast corrected, brown dirt and dry clearings regraded to rainforest green (Jessie asked for the brown patch to be green), soft rounded-square alpha feather on the edges. Rebuild with scripts/bake-flashtown-aerial.mjs"
+}

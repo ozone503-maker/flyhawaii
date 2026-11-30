@@ -67,6 +67,22 @@
       ]
     },
     {
+      "id": "brobots-space-factory",
+      "name": "Brobots Space Factory",
+      "town": "FlashTown",
+      "kind": "own",
+      "lat": 19.48148,
+      "lon": -155.098468,
+      "sponsor": false,
+      "source": "Same property as FlashTown HQ (Jessie's Google Maps pin, 2026-11-09). Real overhead photo of the property: public/art/flashtown-aerial.json",
+      "note": "Shares the FlashTown HQ pin. Move it onto the factory building itself when Jessie points it out",
+      "packages": [
+        "a case of Fruity Puppy jars",
+        "a crate of Brobots parts",
+        "a sealed Brobots order"
+      ]
+    },
+    {
       "id": "kona-farmers-market",
       "name": "Kona Farmers Market",
       "town": "Kailua-Kona",

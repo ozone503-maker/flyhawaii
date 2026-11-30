@@ -28,6 +28,7 @@ Node.js 24 is the target (see `engines` in package.json).
 | `src/moving-jobs.js` | Deliveries to a cruise ship, fishing boat or snorkel catamaran: vessel greeters and the Moving offer. Pure |
 | `src/regulars.js` | Relationship tiers, tip bonuses, greeter line picks, versioned `fh_regulars_v1` storage |
 | `src/shift.js` | FlashTown takeoff pad, near-HQ test, homecoming payout |
+| `src/aerial-patch.js` | The real overhead photo of the FlashTown property (Brobots Space Factory) draped on the terrain, and the tree-free area inside it. Image and source: `public/art/flashtown-aerial.webp` and `.json`, rebuilt with `scripts/bake-flashtown-aerial.mjs` |
 | `src/rings.js` | KDU ring tiers and values, fly-through test, streaks, chains, placement math. `RINGS_ENABLED` (currently false) parks the feature |
 | `src/ring-field.js` | KDU rings in the 3D world: pooled instanced meshes, spawning, respawns, bursts. No-op when `RINGS_ENABLED` is false |
 | `src/daylight.js` | Time of day: Hawaiʻi hour, sun position, sky, light and fog colors by sun height. Pure |
@@ -135,6 +136,8 @@ An entry looks like this (only `name`, `kind`, `lat` and `lon` are required):
 
 - Every new shift takes off from the FlashTown HQ pin in Mountain View. If that pin is missing, it falls back to the old Hilo start. After at least one delivery the player can optionally fly home for a shift summary and a small homecoming payout
 - Jobs come from a gig-style board: after the start and after every delivery the player picks one of four offers (keys 1 to 4 or tap). `R` or the hex button rerolls, with a cooldown. Pay = 15 + 1.6 KDU per km of delivery leg + 0.6 per km to reach the pickup, times Rush (1.3) or Fragile (1.15), plus or minus up to 8%, rounded to 5. A speed bonus is still added on delivery
+- Fruity Puppy skin cream (fruitypuppy.com, $59.99 a jar, Ipo is the mascot) is the most common cargo: about half of all jobs carry it (`FRUITY_PUPPY_SHARE` in `src/destinations.js`), the rest carry the pickup's own goods. Those job cards show a pink Fruity Puppy jar, and the arrival scene beams a jar instead of a box. Only real product facts in any copy
+- The Brobots Space Factory shares the FlashTown pin, with a real USGS aerial photo of the property on the ground there (public domain, credited on the start screen). Do not swap in Google Maps imagery: it needs a paid key and its terms forbid this use
 - Each business remembers the player (regulars). Counts are stored in `fh_regulars_v1`. Tiers: Stranger (0 deliveries), Familiar (3, +10% tip), Regular (8, +20%), Ohana (15, +35%). The tip is paid at dropoff based on that business. Greeters use `local` data (see docs/destinations.md). Ohana businesses can occasionally offer a 1.5x special job marked with the business name, and heart pips on the board show relationship progress
 - KDU fly-through rings are parked (`RINGS_ENABLED = false` in `src/rings.js`) until collection feels right. Do not bring back the old floating 1 KDU tokens. When the flag is on: fly through the middle (crossing the ring plane inside its radius). Tiers: blue 5 (biggest, common), green 10, gold 25, prismatic 50 (smallest, rare). Rings in a quick streak add +2 each (max +20); clearing a whole chain adds 10 per ring
 
