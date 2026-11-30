@@ -1,6 +1,6 @@
 // Job offer board: four gig-style offers drawn from the destinations list.
 // Pure helpers so pay and offer mixes can be unit tested.
-import { distanceKm, packageFor, MIN_JOB_KM } from './destinations.js';
+import { distanceKm, jobPackage, MIN_JOB_KM } from './destinations.js';
 import { getCount, specialEligible, tierFor } from './regulars.js';
 
 export const SPECIAL_PAY_MULT = 1.5;
@@ -75,7 +75,7 @@ export function makeOffers(list, player, rand = Math.random, { count = OFFER_COU
     return decorateOffer({
       key: `${p.from.id}>${p.to.id}`, slot: i + 1, from: p.from, to: p.to,
       legKm: p.legKm, deadheadKm: p.deadheadKm, totalKm: p.totalKm,
-      etaSec: offerEtaSec(p.totalKm), pay, tags, pkg: packageFor(p.from, rand),
+      etaSec: offerEtaSec(p.totalKm), pay, tags, pkg: jobPackage(p.from, rand),
     }, regulars);
   });
   maybeInsertSpecial(offers, list, player, regulars, rand, { avoid, specialChance });
@@ -123,7 +123,7 @@ export function makeSpecialOffer(list, player, regulars, rand = Math.random, { a
   return decorateOffer({
     key: `${p.from.id}>${p.to.id}`, from: p.from, to: p.to,
     legKm: p.legKm, deadheadKm: p.deadheadKm, totalKm: p.legKm + p.deadheadKm,
-    etaSec: offerEtaSec(p.legKm + p.deadheadKm), pay, tags: [], pkg: packageFor(p.from, rand),
+    etaSec: offerEtaSec(p.legKm + p.deadheadKm), pay, tags: [], pkg: jobPackage(p.from, rand),
     special: true, specialName: host.name, specialBiz: host.id,
   }, regulars);
 }

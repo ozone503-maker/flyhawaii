@@ -45,6 +45,21 @@ export function createArrivalFx(scene) {
   const strap = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.06, 0.44), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }));
   pkg.add(box, edges, strap); root.add(pkg);
 
+  // Fruity Puppy cargo: a pink-lidded jar with the FRUITY PUPPY label
+  const jar = new THREE.Group();
+  const labelTex = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 64; const x = c.getContext('2d');
+    x.fillStyle = '#ff8cc6'; x.fillRect(0, 0, 256, 64);
+    x.fillStyle = '#ffffff'; x.font = '800 30px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('FRUITY PUPPY', 128, 34);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.repeat.set(2, 1); return t;
+  })();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 24), new THREE.MeshStandardMaterial({ color: 0xfff4fa, roughness: 0.35, emissive: 0x331522, emissiveIntensity: 0.5 }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.17, 24, 1, true), new THREE.MeshStandardMaterial({ map: labelTex, roughness: 0.5, emissive: 0xff8cc6, emissiveIntensity: 0.25 }));
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.215, 0.215, 0.1, 24), new THREE.MeshStandardMaterial({ color: 0xff5fae, roughness: 0.3, metalness: 0.2, emissive: 0x5a1035, emissiveIntensity: 0.6 }));
+  lid.position.y = 0.23;
+  jar.add(body, band, lid); jar.visible = false; pkg.add(jar);
+
   // ground shockwave: flat hex ring
   const waveMat = new THREE.MeshBasicMaterial({ ...add, color: 0xffffff, opacity: 0, side: THREE.DoubleSide });
   const wave = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 6, 1), waveMat); wave.rotation.x = -Math.PI / 2; root.add(wave);
@@ -74,8 +89,9 @@ export function createArrivalFx(scene) {
 
   return {
     get active() { return root.visible; },
-    start(k, pilotId) {
+    start(k, pilotId, { jar: isJar = false } = {}) {
       kind = k; burstAt = null;
+      jar.visible = isJar; box.visible = edges.visible = strap.visible = !isJar;
       tint.setHex(PILOT_GLOW[pilotId] ?? PILOT_GLOW.drone);
       for (const m of [beamMat, coreMat, waveMat, wave2.material, ...rings.map((r) => r.material)]) m.color.copy(tint);
       coreMat.color.lerp(new THREE.Color(0xffffff), 0.15);
@@ -137,6 +153,6 @@ export function createArrivalFx(scene) {
     },
     stop() { root.visible = false; burstAt = null; },
     // exposed for screenshots and tests in the browser
-    _parts: { beam, pkg, sparks, wave },
+    _parts: { beam, pkg, sparks, wave, jar },
   };
 }

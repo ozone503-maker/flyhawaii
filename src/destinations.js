@@ -38,6 +38,32 @@ const PACKAGES_BY_KIND = {
   hotel: ['a stack of fresh towels', 'a box of leis', 'a guest delivery'],
 };
 
+// Fruity Puppy skin cream (fruitypuppy.com, $59.99 a jar; Ipo the pink robot dog is the mascot).
+// Jessie wants it to be one of the most common things you carry, so about half of all jobs
+// move Fruity Puppy, from any pickup. A destination can opt out with "fruityPuppy": false.
+export const FRUITY_PUPPY_SHARE = 0.5;
+export const FRUITY_PUPPY_PACKAGES = [
+  'a case of Fruity Puppy jars',
+  'a jar of Fruity Puppy skin cream',
+  'a sample box of Fruity Puppy',
+  'a restock of Fruity Puppy jars',
+  'a gift bag with a Fruity Puppy jar',
+];
+
+export function isFruityPuppy(pkg) { return /fruity puppy/i.test(String(pkg || '')); }
+
+/**
+ * What a job carries: Fruity Puppy about FRUITY_PUPPY_SHARE of the time, otherwise the
+ * pickup's own goods (packageFor). Uses two rand() draws so the split stays even.
+ */
+export function jobPackage(from, rand = Math.random, share = FRUITY_PUPPY_SHARE) {
+  const roll = rand();
+  if (from?.fruityPuppy !== false && roll < share) {
+    return FRUITY_PUPPY_PACKAGES[Math.floor(rand() * FRUITY_PUPPY_PACKAGES.length) % FRUITY_PUPPY_PACKAGES.length];
+  }
+  return packageFor(from, rand);
+}
+
 export function slugify(s) {
   return String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f\u02bb\u02bc']/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -73,6 +99,7 @@ export function normalizeDestinations(data, warn = () => {}) {
     if (!DEST_KINDS.includes(kind)) { warn(`${where} "${name}": unknown kind "${d.kind}", using "shop"`); kind = 'shop'; }
     seen.add(id);
     const e = { id, name, town: String(d.town || '').trim(), kind, lat, lon, sponsor: d.sponsor === true, approx: d.approx === true };
+    if (d.fruityPuppy === false) e.fruityPuppy = false;
     for (const k of ['address', 'website', 'hours', 'packageHint', 'photo', 'source', 'note']) {
       if (typeof d[k] === 'string' && d[k].trim()) e[k] = d[k].trim();
     }
@@ -124,5 +151,5 @@ export function pickJob(list, rand = Math.random, { minKm = MIN_JOB_KM, last = n
   const fresh = pool.filter(([a, b]) => `${a.id}>${b.id}` !== lastKey);
   if (fresh.length) pool = fresh;
   const [from, to] = pool[Math.floor(rand() * pool.length) % pool.length];
-  return { from, to, km: distanceKm(from, to), pkg: packageFor(from, rand) };
+  return { from, to, km: distanceKm(from, to), pkg: jobPackage(from, rand) };
 }

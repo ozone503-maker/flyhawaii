@@ -885,6 +885,8 @@ body.jobboard[data-cam="chase"] #mission { opacity: 0; }
 .jb-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: #bfe6ff; font-variant-numeric: tabular-nums; }
 .jb-meta span + span::before { content: "·"; margin-right: 12px; opacity: .5; }
 .jb-pkg { grid-area: pkg; font-size: 13px; opacity: .85; min-width: 0; }
+.jb-card.fp .jb-pkg { display: flex; align-items: center; gap: 8px; opacity: 1; color: #ffd1e8; }
+.fp-jar { width: 30px; height: 35px; flex: none; filter: drop-shadow(0 0 4px rgba(255, 110, 180, .55)); }
 .jb-tag { grid-area: tag; justify-self: end; font-size: 12px; font-weight: 800; padding: 3px 10px; color: #1a1204;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .jb-tag.rush { background: linear-gradient(180deg, #ffd36b, #ffaa2b); }
