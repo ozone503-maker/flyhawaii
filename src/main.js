@@ -929,6 +929,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Period') { cdPlayer.next(); cdPlayer.unlock(); unlockAudio(); }
   if (e.code === 'KeyC') { e.preventDefault(); toggleCamera(); }
   if (e.code === 'KeyT') { e.preventDefault(); cycleTime(); }
+  if (e.code === 'KeyH' && state.running) showKeyHints($('keyHints').classList.contains('hidden'));
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
 // Tap or click anywhere skips an arrival scene (but not the pause rail or menus)
@@ -987,6 +988,14 @@ let mouseFire = false;
 canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && gameMode === 'defend' && e.button === 0) mouseFire = true; });
 addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') mouseFire = false; });
 
+// Desktop key hints: shown on keyboard play, fade after about 15 s of flying, H brings them back
+const kbdPlay = !isTouch && !params.has('touch');
+let hintFly = 0;
+function showKeyHints(on) { if (!kbdPlay) return; $('keyHints').classList.toggle('hidden', !on); hintFly = 0; }
+function tickKeyHints(dt) {
+  if (!kbdPlay || $('keyHints').classList.contains('hidden')) return;
+  if (input.fwd || input.turn || input.up) { hintFly += dt; if (hintFly > 15) showKeyHints(false); }
+}
 function readInput() {
   const k = (c) => keys.has(c);
   let fwd = (k('KeyW') || k('ArrowUp') ? 1 : 0) - (k('KeyS') || k('ArrowDown') ? 1 : 0);
@@ -1068,6 +1077,7 @@ function step(dt, t) {
   prevPos.copy(state.pos);
   if (board.cool > 0) { board.cool = Math.max(0, board.cool - dt); updateRerollUi(); }
   if (flightLocked()) { input.fwd = input.turn = input.up = 0; input.boost = false; }
+  tickKeyHints(dt);
   // Gentle throttle opening, faster release/braking, unchanged low-stick control.
   const S = pilot.stats;
   advanceSpeed(state, input, S, dt);
@@ -1610,6 +1620,7 @@ function spawnAtStart() {
 function startGame() {
   $('menu').classList.add('hidden'); $('hud').classList.remove('hidden');
   if (isTouch || params.has('touch')) $('touch').classList.remove('hidden');
+  else showKeyHints(true);
   spawnAtStart(); resetShift(); clearJob(); closeJobBoard();
   state.running = true; clock.getDelta();
   applyCamHud();

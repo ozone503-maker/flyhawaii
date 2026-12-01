@@ -26,7 +26,7 @@ Phone testing on your network: `npm run dev -- --host 0.0.0.0`, then open the sh
 
 ## Controls
 
-- Keyboard: W / S or arrows fly, A / D turn, Space climbs, Q / F / Ctrl descends, Shift boosts, C switches chase and cockpit view, P or Esc pauses
+- Keyboard: W / S or arrows fly, A / D turn, Space climbs, Q / F / Ctrl descends, Shift boosts, C switches chase and cockpit view, P or Esc pauses, H shows or hides the key hints (desktop)
 - Music: M toggles, `,` and `.` change track
 - Touch: left thumb anywhere on the left half is the flight pad, right side has climb, descend and boost pads
 - Start: every new shift takes off from FlashTown HQ in Mountain View
