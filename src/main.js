@@ -6,6 +6,7 @@ import { cutscenePreference, cutsceneBeats, orbitOffset, countUp, createCutscene
 import { createArrivalFx } from './arrival-fx.js';
 import { normalizeClips, pickClip, shouldPlayClip, CLIP_HOLD_AT, CLIP_START_TIMEOUT, CLIP_MAX_SECONDS } from './clips.js';
 import { CAM_CHASE, CAM_COCKPIT, cameraPreference, nextCameraMode, camBlendStep, cockpitEyeLocal } from './camera-mode.js';
+import { domeLayout, stripWidth, domeVerticalFov, threatLevel, hurtGlow, lightPips, PIP_COUNT } from './dome-view.js';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { decodeHeightPng } from './height-png.js';
@@ -1279,6 +1280,36 @@ function toggleCamera(force) {
   applyCamHud();
 }
 
+// ---------- desktop bubble dome (side windows and console lights) ----------
+let domeWas = false, lastHurtT = -99, lightKey = '';
+const domeParam = params.get('dome'); // ?dome=0 turns it off, ?dome=1 forces it (testing)
+function domeOn() {
+  if (state.camMode !== CAM_COCKPIT || domeParam === '0') return false;
+  return domeParam === '1' ? innerWidth / innerHeight > 1 : domeLayout(innerWidth, innerHeight, isTouch || params.has('touch'));
+}
+function setStripWidth() { document.documentElement.style.setProperty('--strip-w', `${stripWidth(innerWidth, innerHeight)}px`); }
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const _lightPips = [];
+function updateDomeLights(t) {
+  if (!domeWas) return;
+  if (!_lightPips.length) { const box = $('domeLights'); if (box) _lightPips.push(...box.children); }
+  if (!_lightPips.length) return;
+  let threat = 0;
+  if (combat?.state.on && state.running) {
+    let nearest = Infinity;
+    const S = combat.state;
+    for (const m of combat.mantises) nearest = Math.min(nearest, Math.hypot(state.pos.x - m.x, state.pos.y - m.y, state.pos.z - m.z));
+    if (S.runner && !S.runner.dead) nearest = Math.min(nearest, Math.hypot(state.pos.x - S.runner.x, state.pos.y - S.runner.y, state.pos.z - S.runner.z));
+    threat = threatLevel(nearest);
+  }
+  const { tone, levels } = lightPips(threat, hurtGlow(t - lastHurtT), PIP_COUNT, reduceMotion);
+  const key = tone + levels.map((v) => v.toFixed(2)).join();
+  if (key === lightKey) return;
+  lightKey = key;
+  $('domeLights').dataset.tone = tone;
+  for (let i = 0; i < _lightPips.length; i++) _lightPips[i].style.setProperty('--lv', levels[i].toFixed(2));
+}
+
 function updateCamera(dt) {
   if (!camInit) { camYaw = state.yaw; camInit = true; }
   let dy = state.yaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -1292,11 +1323,15 @@ function updateCamera(dt) {
   chasePos.y = Math.max(chasePos.y, cg);
   chaseLook.copy(state.pos).addScaledVector(back, -4); chaseLook.y += 0.3;
 
+  // Desktop bubble dome: wide non-touch window in cockpit view keeps the phone framing
+  // in the middle strip and shows the extra width as side windows (src/dome-view.js)
+  const dome = domeOn();
+  if (dome !== domeWas) { domeWas = dome; document.body.classList.toggle('dome', dome); setStripWidth(); }
   let cockpitFov = 64;
   if (ufo?.group) {
     ufo.group.updateMatrixWorld(true);
-    const { eye, look, fov } = cockpitEyeLocal(portrait);
-    cockpitFov = fov || (portrait ? 78 : 64);
+    const { eye, look, fov } = cockpitEyeLocal(portrait || dome);
+    cockpitFov = dome ? domeVerticalFov(camera.aspect, fov) : (fov || (portrait ? 78 : 64));
     _eyeLocal.set(eye[0], eye[1], eye[2]).applyMatrix4(ufo.group.matrixWorld);
     _lookLocal.set(look[0], look[1], look[2]).applyMatrix4(ufo.group.matrixWorld);
     cockpitPos.copy(_eyeLocal);
@@ -1399,7 +1434,7 @@ function defendStep(dt, t) {
     if (e.type === 'shot') gameAudio.zap();
     else if (e.type === 'hit') gameAudio.boom(false);
     else if (e.type === 'kill') { gameAudio.boom(true); addTokens(e.bounty); }
-    else if (e.type === 'hurt') { document.body.classList.remove('hit'); void document.body.offsetWidth; document.body.classList.add('hit'); }
+    else if (e.type === 'hurt') { document.body.classList.remove('hit'); void document.body.offsetWidth; document.body.classList.add('hit'); lastHurtT = t; }
     else if (e.type === 'down') toast('Shields down!\nBack in the fight');
     else if (e.type === 'wave') toast(`Wave ${e.wave}: ${e.count} mantis craft\ncoming at ${e.town} from the ${e.from}`);
     else if (e.type === 'runner') { gameAudio.pickup(); toast('One left and it is running!\nKeep it in your sights to lock on'); }
@@ -1437,7 +1472,7 @@ function frame() {
   if (attractions && state.running && !state.paused && t - lastAttr > 0.2) { lastAttr = t; attractions.update(state.pos.x, state.pos.z); }
   attractions?.tick(dt);
   if (streamer && state.running && t - lastStream > 0.25) { lastStream = t; streamer.update(state.pos); COVER.copy(streamer.cover); }
-  if (state.running && !state.paused) { step(dt, t); tickCutscene(dt, t); updateCamera(dt); }
+  if (state.running && !state.paused) { step(dt, t); tickCutscene(dt, t); updateCamera(dt); updateDomeLights(t); }
   else if (state.running) { updateCamera(dt); if (state.camMode === CAM_COCKPIT && mmBase) drawMinimap(); }
   else if (!state.running && ufo) { // attract mode orbit
     const a = t * 0.06; camera.position.set(Math.cos(a) * 650, 160, Math.sin(a) * 650); camera.lookAt(0, 10, 0); window.__sky.position.copy(camera.position);
@@ -1458,7 +1493,7 @@ function fitFov() {
   camera.fov = innerWidth < innerHeight ? 72 : 62;
 }
 fitFov();
-addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; fitFov(); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; fitFov(); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); setStripWidth(); });
 
 // ---------- boot ----------
 async function boot() {
