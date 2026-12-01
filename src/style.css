@@ -1048,3 +1048,24 @@ body.hit #game{animation:shieldhit .35s ease-out}
 
 /* Pilot select: the three saucers waiting on the farm pad at sunset */
 .overlay#select{background:linear-gradient(180deg,rgba(3,10,20,.82),rgba(3,10,20,.5) 45%,rgba(3,10,20,.78)),#06121f url(/art/hangar.webp) center 55%/cover no-repeat}
+
+/* ---------- Desktop pass: wide windows and keyboard hints ---------- */
+#splash img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#keyHints{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;z-index:6;pointer-events:none;
+  display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;max-width:min(94vw,1180px);padding:9px 16px;
+  font-size:14px;color:#d9eef8;background:rgba(4,10,18,.72);border:1px solid var(--glow-soft,rgba(30,200,255,.3));
+  clip-path:polygon(12px 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%,0 12px);transition:opacity .4s ease}
+#keyHints .kh{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+#keyHints .kh-keys{display:inline-flex;gap:3px}
+#keyHints kbd{font:600 12px/1 inherit;font-family:inherit;min-width:22px;padding:4px 6px;text-align:center;color:#fff;
+  background:linear-gradient(180deg,rgba(30,200,255,.22),rgba(30,200,255,.08));border:1px solid rgba(30,200,255,.55);border-radius:3px;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+#keyHints .kh-dim{opacity:.6}
+#keyHints .kh-mode{display:none}
+body[data-mode="deliver"] #keyHints .kh-deliver,body[data-mode="defend"] #keyHints .kh-defend{display:inline-flex}
+body[data-cam="cockpit"] #keyHints{bottom:calc(min(28vh,240px) + 12px)}
+body.jobboard #keyHints,body.cutscene #keyHints,body.clip-on #keyHints,body.greeter #keyHints,body.shift-summary #keyHints{opacity:0}
+@media (prefers-reduced-motion: reduce){#keyHints{transition:none}}
+/* Cockpit console: don't stretch edge to edge on wide screens */
+@media (min-width:1200px){#dash .dash-face{max-width:1180px;margin:0 auto}}
+/* Start screen: a little roomier on big monitors */
+@media (min-width:1200px) and (min-height:820px){#menu .panel{max-width:640px}}
