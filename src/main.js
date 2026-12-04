@@ -28,8 +28,8 @@ import { formatLap } from './time-trial.js';
 import { createCombat } from './mantis3d.js';
 import { treeAt } from './trees.js';
 import { HALEMAUMAU } from './landmarks.js';
-import { normalizeDestinations, hqDestination, startCoords, isFruityPuppy } from './destinations.js';
-import { makeOffers, decorateOffer, formatEta, formatKm, REROLL_COOLDOWN, TAGS } from './job-offers.js';
+import { normalizeDestinations, hqDestination, startCoords, isFruityPuppy, isRareFruit } from './destinations.js';
+import { makeOffers, decorateOffer, ensureRareFruitOffer, formatEta, formatKm, REROLL_COOLDOWN, TAGS } from './job-offers.js';
 import { loadRegulars, saveRegulars, recordJob, getCount, tierFor, tipBonus, pickGreeting, mergeGreeterLines, REGULARS_KEY } from './regulars.js';
 import { homecomingBonus, isNearHq, emptyShift } from './shift.js';
 import { createRingField } from './ring-field.js';
@@ -313,7 +313,13 @@ function openJobBoard({ reroll = false } = {}) {
   if (sea && board.offers.length && (params.get('moving') === '1' || Math.random() < MOVING_CHANCE)) {
     const vessels = sea.vessels.map((v) => ({ key: v.key, kind: v.kind, ...fromWorld(v.g.position.x, v.g.position.z) }));
     const mo = makeMovingOffer({ list: destLib.list, vessels, player: here });
-    if (mo) { const i = board.offers.length - 1; mo.slot = board.offers[i].slot; board.offers[i] = decorateOffer(mo, regulars); }
+    if (mo) {
+      let i = board.offers.findIndex((o) => !isRareFruit(o.pkg) && !o.special);
+      if (i < 0) i = board.offers.findIndex((o) => !isRareFruit(o.pkg));
+      if (i < 0) i = board.offers.length - 1;
+      mo.slot = board.offers[i].slot; board.offers[i] = decorateOffer(mo, regulars);
+      ensureRareFruitOffer(board.offers, destLib.list, here, Math.random, { regulars });
+    }
   }
   board.lastKeys = new Set(board.offers.map((o) => o.key));
   board.open = true; resetHeldControls();
@@ -333,6 +339,14 @@ const FP_JAR_SVG = `<svg class="fp-jar" viewBox="0 0 40 46" aria-hidden="true" f
   <rect x="3" y="20" width="34" height="16" fill="#ff8cc6"/>
   <text x="20" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">FRUITY</text>
   <text x="20" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">PUPPY</text>
+</svg>`;
+// Rare Hawaiian fruit for cargo cards: golden lilikoʻi with a green leaf
+const RARE_FRUIT_SVG = `<svg class="rf-fruit" viewBox="0 0 40 46" aria-hidden="true" focusable="false">
+  <ellipse cx="28" cy="11" rx="11" ry="5.5" fill="#3ecf70" transform="rotate(-28 28 11)"/>
+  <rect x="18.5" y="8" width="3.2" height="8" rx="1.2" fill="#2a8a44"/>
+  <circle cx="20" cy="28" r="14" fill="#f5c230"/>
+  <circle cx="20" cy="28" r="14" fill="none" stroke="#e08a10" stroke-width="1.6"/>
+  <ellipse cx="15" cy="23" rx="5.2" ry="3.4" fill="#ffe889"/>
 </svg>`;
 function renderJobBoard() {
   const wrap = $('jbCards'); wrap.innerHTML = '';
@@ -360,6 +374,7 @@ function renderJobBoard() {
     b.querySelector('.jb-dead').textContent = `${formatKm(o.deadheadKm)} to pickup`;
     b.querySelector('.jb-pkg').textContent = o.pkg;
     if (isFruityPuppy(o.pkg)) { b.classList.add('fp'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', FP_JAR_SVG); }
+    else if (isRareFruit(o.pkg)) { b.classList.add('rf'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', RARE_FRUIT_SVG); }
     if (o.special) {
       const tagEl = b.querySelector('.jb-tag.special');
       if (tagEl) tagEl.textContent = o.specialName || 'Ohana run';

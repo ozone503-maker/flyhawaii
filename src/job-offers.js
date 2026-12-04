@@ -1,6 +1,6 @@
 // Job offer board: four gig-style offers drawn from the destinations list.
 // Pure helpers so pay and offer mixes can be unit tested.
-import { distanceKm, jobPackage, MIN_JOB_KM } from './destinations.js';
+import { distanceKm, jobPackage, MIN_JOB_KM, isRareFruit, isFruityPuppy, isFruitSource, fruitSources, rareFruitPackage } from './destinations.js';
 import { getCount, specialEligible, tierFor } from './regulars.js';
 
 export const SPECIAL_PAY_MULT = 1.5;
@@ -79,7 +79,62 @@ export function makeOffers(list, player, rand = Math.random, { count = OFFER_COU
     }, regulars);
   });
   maybeInsertSpecial(offers, list, player, regulars, rand, { avoid, specialChance });
+  ensureRareFruitOffer(offers, list, player, rand, { minKm, regulars, avoid });
   return offers;
+}
+
+/**
+ * Every 4-choice board has at least one rare Hawaiian fruit order. Prefers a
+ * farm or market pickup (FlashTown HQ included). Changes only the cargo when
+ * that pickup is already on the board, otherwise replaces one offer. Keeps
+ * Fruity Puppy and Ohana specials when it can.
+ */
+export function ensureRareFruitOffer(offers, list, player, rand = Math.random, { minKm = MIN_JOB_KM, regulars = null, avoid = new Set() } = {}) {
+  if (!Array.isArray(offers) || !offers.length) return offers;
+  if (offers.some((o) => isRareFruit(o.pkg))) return offers;
+  let best = 0, bestScore = 1e9;
+  for (let i = 0; i < offers.length; i++) {
+    const o = offers[i];
+    const score = (isFruityPuppy(o.pkg) ? 8 : 0) + (o.special ? 16 : 0) + (isFruitSource(o.from) ? 0 : 1);
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  if (isFruitSource(offers[best].from) || !fruitSources(list).length) {
+    offers[best].pkg = rareFruitPackage(offers[best].from, rand);
+    return offers;
+  }
+  const fruit = makeFruitOffer(list, player, rand, {
+    minKm, regulars, drop: offers[best].to,
+    avoid: new Set([...avoid, ...offers.map((o) => o.key)]),
+  });
+  if (!fruit) {
+    offers[best].pkg = rareFruitPackage(offers[best].from, rand);
+    return offers;
+  }
+  fruit.slot = offers[best].slot;
+  offers[best] = fruit;
+  return offers;
+}
+
+function makeFruitOffer(list, player, rand, { minKm = MIN_JOB_KM, regulars = null, avoid = new Set(), drop = null } = {}) {
+  const sources = fruitSources(list);
+  if (!sources.length) return null;
+  const from = sources[Math.floor(rand() * sources.length) % sources.length];
+  const ok = (d) => d && d.id !== from.id && distanceKm(from, d) >= minKm && !avoid.has(`${from.id}>${d.id}`);
+  let to = drop && ok(drop) ? drop : null;
+  if (!to) {
+    const pool = list.filter(ok);
+    const fallback = list.filter((d) => d.id !== from.id);
+    const picks = pool.length ? pool : fallback;
+    if (!picks.length) return null;
+    to = picks[Math.floor(rand() * picks.length) % picks.length];
+  }
+  const legKm = distanceKm(from, to);
+  const deadheadKm = player ? distanceKm(player, from) : 0;
+  const pay = offerPay(legKm, deadheadKm, [], rand() * 2 - 1);
+  return decorateOffer({
+    key: `${from.id}>${to.id}`, from, to, legKm, deadheadKm, totalKm: legKm + deadheadKm,
+    etaSec: offerEtaSec(legKm + deadheadKm), pay, tags: [], pkg: rareFruitPackage(from, rand),
+  }, regulars);
 }
 
 /** Stamp relationship tiers onto an offer for the job board pips. */

@@ -52,6 +52,64 @@ export const FRUITY_PUPPY_PACKAGES = [
 
 export function isFruityPuppy(pkg) { return /fruity puppy/i.test(String(pkg || '')); }
 
+// Rare or specialty fruit actually grown in Hawaiʻi. Every 4-choice job board
+// carries at least one of these (see ensureRareFruitOffer in job-offers.js).
+// Pickups prefer farms and markets, including FlashTown HQ.
+export const RARE_FRUIT_PACKAGES = [
+  'a basket of ʻōhelo berries',
+  'a crate of mountain apples',
+  'a crate of ʻōhiʻa ʻai',
+  'a crate of rambutan',
+  'a box of mangosteen',
+  'a crate of white pineapple',
+  'a basket of jaboticaba',
+  'a crate of abiu',
+  'a box of rollinia',
+  'a crate of yellow lilikoʻi',
+  'a crate of purple lilikoʻi',
+  'a box of longan',
+  'a basket of poha berries',
+  'a crate of soursop',
+  'a box of egg fruit',
+  'a sack of cacao pods',
+  'a box of miracle fruit',
+];
+
+// Places that already grow or sell fruit, used to flavor the pick when we can.
+const RARE_FRUIT_AT = {
+  'flashtown-hq': ['a crate of yellow lilikoʻi', 'a crate of purple lilikoʻi', 'a crate of rambutan', 'a crate of abiu', 'a box of rollinia', 'a crate of soursop', 'a sack of cacao pods'],
+  'volcano-farmers-market': ['a basket of ʻōhelo berries', 'a basket of poha berries', 'a crate of yellow lilikoʻi', 'a crate of mountain apples'],
+  'hilo-farmers-market': ['a crate of rambutan', 'a box of longan', 'a box of mangosteen', 'a basket of jaboticaba', 'a crate of soursop', 'a box of miracle fruit'],
+  'makuu-farmers-market': ['a crate of rambutan', 'a sack of cacao pods', 'a crate of abiu', 'a box of rollinia', 'a crate of soursop', 'a crate of purple lilikoʻi', 'a box of miracle fruit'],
+  'kona-farmers-market': ['a crate of white pineapple', 'a sack of cacao pods', 'a box of egg fruit', 'a box of miracle fruit', 'a crate of yellow lilikoʻi'],
+  'uncle-roberts-awa-club': ['a crate of rambutan', 'a sack of cacao pods', 'a crate of soursop', 'a basket of jaboticaba', 'a crate of purple lilikoʻi'],
+};
+
+function foldFruit(s) {
+  return String(s || '').toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u02bb\u02bc']/g, '');
+}
+
+const RARE_FRUIT_RE = /ohelo|mountain apple|ohia ai|rambutan|mangosteen|white pineapple|jaboticaba|abiu|rollinia|lilikoi|passion fruit|longan|poha|\bsoursop\b|egg fruit|canistel|cacao|miracle fruit/;
+
+export function isRareFruit(pkg) { return RARE_FRUIT_RE.test(foldFruit(pkg)); }
+
+export function fruitSources(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((d) => d && (d.kind === 'hq' || d.kind === 'market' || d.id === 'flashtown-hq'));
+}
+
+export function isFruitSource(d) { return !!(d && (d.kind === 'hq' || d.kind === 'market' || d.id === 'flashtown-hq')); }
+
+/** A rare-fruit package, preferring fruit that already moves through this pickup when we know it. */
+export function rareFruitPackage(from, rand = Math.random) {
+  const pref = RARE_FRUIT_AT[from?.id];
+  const list = pref?.length ? pref : RARE_FRUIT_PACKAGES;
+  return list[Math.floor(rand() * list.length) % list.length];
+}
+
+
 /**
  * What a job carries: Fruity Puppy about FRUITY_PUPPY_SHARE of the time, otherwise the
  * pickup's own goods (packageFor). Uses two rand() draws so the split stays even.
