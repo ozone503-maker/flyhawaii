@@ -1069,3 +1069,42 @@ body.jobboard #keyHints,body.cutscene #keyHints,body.clip-on #keyHints,body.gree
 @media (min-width:1200px){#dash .dash-face{max-width:1180px;margin:0 auto}}
 /* Start screen: a little roomier on big monitors */
 @media (min-width:1200px) and (min-height:820px){#menu .panel{max-width:640px}}
+
+/* Desktop bubble dome: side windows, ribs, glass and console lights (cockpit view, wide non-touch windows) */
+#domeFx { display: none; pointer-events: none; position: absolute; inset: 0; z-index: 2; transition: opacity .3s; --strip-w: 46vh; --side-w: calc((100vw - var(--strip-w)) / 2); --lt: 30, 200, 255; }
+body.dome[data-cam="cockpit"] #domeFx { display: block; }
+body.dome[data-cam="cockpit"] #cockpitFx { display: none; }
+body.cutscene.cine-wide #domeFx { opacity: 0; }
+body[data-pilot="ipo"] #domeFx { --lt: 255, 118, 180; }
+body[data-pilot="mj"] #domeFx { --lt: 117, 207, 255; }
+#domeFx .dome-glass {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(4,10,18,.55) 0%, rgba(4,10,18,.16) 14%, transparent 30%, transparent 70%, rgba(4,10,18,.16) 86%, rgba(4,10,18,.55) 100%),
+    linear-gradient(112deg, transparent 0 18%, rgba(255,255,255,.05) 19% 21%, transparent 22%),
+    linear-gradient(68deg, transparent 0 78%, rgba(255,255,255,.05) 79% 81%, transparent 82%),
+    linear-gradient(180deg, rgba(4,10,18,.3), transparent 14%);
+  box-shadow: inset 0 0 90px rgba(var(--lt), .16);
+}
+#domeFx .dome-ribs { position: absolute; top: 0; bottom: 0; width: var(--side-w); overflow: visible; }
+#domeFx .dome-ribs-l { left: 0; }
+#domeFx .dome-ribs-r { right: 0; }
+#domeFx .dome-ribs path {
+  fill: none; stroke: rgba(150,166,180,.34); stroke-width: 2px; vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 3px rgba(var(--lt), .25));
+}
+#domeFx .dome-ribs path:first-child { stroke: rgba(190,204,216,.5); stroke-width: 3px; }
+#domeLights {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(min(28vh, 240px) + 6px);
+  display: flex; gap: 12px; padding: 0 16px;
+  --tone: var(--lt);
+}
+#domeLights[data-tone="near"] { --tone: 255, 190, 80; }
+#domeLights[data-tone="hurt"] { --tone: 255, 214, 130; }
+#domeLights i {
+  --lv: 0; display: block; width: 22px; height: 4px; border-radius: 2px;
+  background: rgb(var(--tone));
+  opacity: calc(.2 + var(--lv) * .8);
+  box-shadow: 0 0 calc(2px + var(--lv) * 12px) rgba(var(--tone), calc(.3 + var(--lv) * .6));
+}
