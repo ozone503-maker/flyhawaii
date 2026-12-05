@@ -885,10 +885,15 @@ body.jobboard[data-cam="chase"] #mission { opacity: 0; }
 .jb-meta { grid-area: meta; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: #bfe6ff; font-variant-numeric: tabular-nums; }
 .jb-meta span + span::before { content: "·"; margin-right: 12px; opacity: .5; }
 .jb-pkg { grid-area: pkg; font-size: 13px; opacity: .85; min-width: 0; }
-.jb-card.fp .jb-pkg { display: flex; align-items: center; gap: 8px; opacity: 1; color: #ffd1e8; }
-.fp-jar { width: 30px; height: 35px; flex: none; filter: drop-shadow(0 0 4px rgba(255, 110, 180, .55)); }
-.jb-card.rf .jb-pkg { display: flex; align-items: center; gap: 8px; opacity: 1; color: #ffe7a0; }
+.jb-card.cp .jb-pkg, .jb-card.rf .jb-pkg { display: flex; align-items: center; gap: 8px; opacity: 1; }
+.jb-card.cp .jb-pkg { color: #ffe4f2; }
+.cp-icon { width: 36px; height: 36px; flex: none; border-radius: 50%; object-fit: cover; box-shadow: 0 0 8px rgba(255, 160, 210, .45); background: #0a1220; }
+.jb-card.rf .jb-pkg { color: #ffe7a0; }
 .rf-fruit { width: 30px; height: 35px; flex: none; filter: drop-shadow(0 0 4px rgba(245, 194, 48, .55)); }
+.jb-pay .kdu-mark { width: 22px; height: 22px; flex: none; object-fit: contain; filter: drop-shadow(0 0 6px rgba(30, 200, 255, .8)); }
+.kdu-mark { object-fit: contain; filter: drop-shadow(0 0 6px rgba(30, 200, 255, .75)); }
+.kdu-mark.hud { width: 28px; height: 28px; flex: none; }
+.fx-coin .kdu-mark { width: 22px; height: 22px; }
 .jb-tag { grid-area: tag; justify-self: end; font-size: 12px; font-weight: 800; padding: 3px 10px; color: #1a1204;
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
 .jb-tag.rush { background: linear-gradient(180deg, #ffd36b, #ffaa2b); }

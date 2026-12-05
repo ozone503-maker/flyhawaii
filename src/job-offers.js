@@ -1,6 +1,6 @@
 // Job offer board: four gig-style offers drawn from the destinations list.
 // Pure helpers so pay and offer mixes can be unit tested.
-import { distanceKm, jobPackage, MIN_JOB_KM, isRareFruit, isFruityPuppy, isFruitSource, fruitSources, rareFruitPackage } from './destinations.js';
+import { distanceKm, jobPackage, localPackage, MIN_JOB_KM, isRareFruit, isCustomProduct, isFruitSource, fruitSources, rareFruitPackage, allowsCustomProduct, pickCustomProductId, customProductPackage } from './destinations.js';
 import { getCount, specialEligible, tierFor } from './regulars.js';
 
 export const SPECIAL_PAY_MULT = 1.5;
@@ -79,7 +79,17 @@ export function makeOffers(list, player, rand = Math.random, { count = OFFER_COU
     }, regulars);
   });
   maybeInsertSpecial(offers, list, player, regulars, rand, { avoid, specialChance });
-  ensureRareFruitOffer(offers, list, player, rand, { minKm, regulars, avoid });
+  finalizeJobOffers(offers, list, player, rand, { minKm, regulars, avoid });
+  return offers;
+}
+
+/** Stamp rare fruit and exactly one custom product onto a finished board. */
+export function finalizeJobOffers(offers, list, player, rand = Math.random, opts = {}) {
+  ensureRareFruitOffer(offers, list, player, rand, opts);
+  ensureCustomProductOffer(offers, list, player, rand, opts);
+  if (offers?.length && !offers.some((o) => isRareFruit(o.pkg))) {
+    ensureRareFruitOffer(offers, list, player, rand, opts);
+  }
   return offers;
 }
 
@@ -95,7 +105,7 @@ export function ensureRareFruitOffer(offers, list, player, rand = Math.random, {
   let best = 0, bestScore = 1e9;
   for (let i = 0; i < offers.length; i++) {
     const o = offers[i];
-    const score = (isFruityPuppy(o.pkg) ? 8 : 0) + (o.special ? 16 : 0) + (isFruitSource(o.from) ? 0 : 1);
+    const score = (isCustomProduct(o.pkg) ? 10 : 0) + (o.special ? 16 : 0) + (isFruitSource(o.from) ? 0 : 1);
     if (score < bestScore) { bestScore = score; best = i; }
   }
   if (isFruitSource(offers[best].from) || !fruitSources(list).length) {
@@ -112,6 +122,36 @@ export function ensureRareFruitOffer(offers, list, player, rand = Math.random, {
   }
   fruit.slot = offers[best].slot;
   offers[best] = fruit;
+  return offers;
+}
+
+/**
+ * Every 4-choice board has exactly one custom-product order, picked from
+ * Fruity Puppy, Thorny Toad Face Juice, Lava Guava Bomb Balm, Moon Tea and FPX.
+ * Leaves the rare-fruit offer and Ohana specials alone when it can. Places
+ * with fruityPuppy: false are skipped.
+ */
+export function ensureCustomProductOffer(offers, list, player, rand = Math.random, { regulars = null } = {}) {
+  if (!Array.isArray(offers) || !offers.length) return offers;
+  const customAt = offers.map((o, i) => isCustomProduct(o.pkg) ? i : -1).filter((i) => i >= 0);
+  if (customAt.length === 1) return offers;
+  if (customAt.length > 1) {
+    const keep = customAt[Math.floor(rand() * customAt.length) % customAt.length];
+    for (const i of customAt) if (i !== keep) offers[i].pkg = localPackage(offers[i].from, rand);
+    return offers;
+  }
+  const fruitCount = offers.filter((o) => isRareFruit(o.pkg)).length;
+  let best = 0, bestScore = 1e9;
+  for (let i = 0; i < offers.length; i++) {
+    const o = offers[i];
+    const score = (!allowsCustomProduct(o.from) ? 100 : 0)
+      + ((isRareFruit(o.pkg) && fruitCount <= 1) ? 50 : 0)
+      + (o.special ? 8 : 0);
+    if (score < bestScore) { bestScore = score; best = i; }
+  }
+  if (!allowsCustomProduct(offers[best].from)) return offers;
+  if (isRareFruit(offers[best].pkg) && fruitCount <= 1) return offers;
+  offers[best].pkg = customProductPackage(pickCustomProductId(rand), rand);
   return offers;
 }
 

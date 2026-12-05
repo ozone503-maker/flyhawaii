@@ -38,10 +38,10 @@ const PACKAGES_BY_KIND = {
   hotel: ['a stack of fresh towels', 'a box of leis', 'a guest delivery'],
 };
 
-// Fruity Puppy skin cream (fruitypuppy.com, $59.99 a jar; Ipo the pink robot dog is the mascot).
-// Jessie wants it to be one of the most common things you carry, so about half of all jobs
-// move Fruity Puppy, from any pickup. A destination can opt out with "fruityPuppy": false.
-export const FRUITY_PUPPY_SHARE = 0.5;
+// Jessie's custom products. Each 4-choice board carries exactly one of these
+// (see ensureCustomProductOffer). A destination can opt out of all of them
+// with "fruityPuppy": false. Fruity Puppy skin cream is $59.99 a jar at
+// fruitypuppy.com; Ipo the pink robot dog is the mascot. No other claims.
 export const FRUITY_PUPPY_PACKAGES = [
   'a case of Fruity Puppy jars',
   'a jar of Fruity Puppy skin cream',
@@ -50,7 +50,54 @@ export const FRUITY_PUPPY_PACKAGES = [
   'a gift bag with a Fruity Puppy jar',
 ];
 
-export function isFruityPuppy(pkg) { return /fruity puppy/i.test(String(pkg || '')); }
+export const CUSTOM_PRODUCTS = {
+  'fruity-puppy': {
+    id: 'fruity-puppy', names: FRUITY_PUPPY_PACKAGES, vessel: 'jar',
+    icon: '/art/products/fruity-puppy-128.webp',
+    colors: { body: 0xfff4fa, lid: 0xff5fae, accent: 0xff8cc6 },
+  },
+  'face-juice': {
+    id: 'face-juice', names: ['a bottle of Thorny Toad Face Juice'], vessel: 'bottle',
+    icon: '/art/products/face-juice-128.webp',
+    colors: { body: 0xff8a3d, lid: 0x1ec8c8, accent: 0xffb347 },
+  },
+  'lava-guava': {
+    id: 'lava-guava', names: ['a jar of Lava Guava Bomb Balm'], vessel: 'jar',
+    icon: '/art/products/lava-guava-128.webp',
+    colors: { body: 0xff4d6d, lid: 0x8b1a2b, accent: 0xff7aa0 },
+  },
+  'moon-tea': {
+    id: 'moon-tea', names: ['a bottle of Thorny Toad Moon Tea'], vessel: 'bottle',
+    icon: '/art/products/moon-tea-128.webp',
+    colors: { body: 0xff7ac0, lid: 0x3ecf70, accent: 0x7dffb0 },
+  },
+  fpx: {
+    id: 'fpx', names: ['a jar of FPX'], vessel: 'jar',
+    icon: '/art/products/fpx-128.webp',
+    colors: { body: 0xff2d8a, lid: 0x141414, accent: 0xff5fb0 },
+  },
+};
+export const CUSTOM_PRODUCT_IDS = Object.keys(CUSTOM_PRODUCTS);
+
+export function customProductId(pkg) {
+  const s = String(pkg || '');
+  if (/\bfpx\b/i.test(s) || /fruity puppy extreme/i.test(s)) return 'fpx';
+  if (/lava guava/i.test(s)) return 'lava-guava';
+  if (/moon tea/i.test(s)) return 'moon-tea';
+  if (/face juice/i.test(s)) return 'face-juice';
+  if (/fruity puppy/i.test(s)) return 'fruity-puppy';
+  return null;
+}
+export function isCustomProduct(pkg) { return !!customProductId(pkg); }
+export function isFruityPuppy(pkg) { return customProductId(pkg) === 'fruity-puppy'; }
+export function allowsCustomProduct(from) { return from?.fruityPuppy !== false; }
+export function pickCustomProductId(rand = Math.random) {
+  return CUSTOM_PRODUCT_IDS[Math.floor(rand() * CUSTOM_PRODUCT_IDS.length) % CUSTOM_PRODUCT_IDS.length];
+}
+export function customProductPackage(id, rand = Math.random) {
+  const p = CUSTOM_PRODUCTS[id] || CUSTOM_PRODUCTS['fruity-puppy'];
+  return p.names[Math.floor(rand() * p.names.length) % p.names.length];
+}
 
 // Rare or specialty fruit actually grown in Hawaiʻi. Every 4-choice job board
 // carries at least one of these (see ensureRareFruitOffer in job-offers.js).
@@ -112,15 +159,23 @@ export function rareFruitPackage(from, rand = Math.random) {
 
 
 /**
- * What a job carries: Fruity Puppy about FRUITY_PUPPY_SHARE of the time, otherwise the
- * pickup's own goods (packageFor). Uses two rand() draws so the split stays even.
+ * What a job carries by default: the pickup's own goods. Custom products and
+ * rare fruit are stamped onto the 4-choice board later, one custom and at
+ * least one fruit per board.
  */
-export function jobPackage(from, rand = Math.random, share = FRUITY_PUPPY_SHARE) {
-  const roll = rand();
-  if (from?.fruityPuppy !== false && roll < share) {
-    return FRUITY_PUPPY_PACKAGES[Math.floor(rand() * FRUITY_PUPPY_PACKAGES.length) % FRUITY_PUPPY_PACKAGES.length];
+export function jobPackage(from, rand = Math.random) {
+  return localPackage(from, rand);
+}
+
+/** The pickup's own goods, never a custom product (used when filling the other three slots). */
+export function localPackage(from, rand = Math.random) {
+  if (from?.packages?.length) {
+    const local = from.packages.filter((p) => !isCustomProduct(p));
+    if (local.length) return local[Math.floor(rand() * local.length) % local.length];
   }
-  return packageFor(from, rand);
+  if (from?.packageHint && !isCustomProduct(from.packageHint)) return from.packageHint;
+  const list = PACKAGES_BY_KIND[from?.kind] || PACKAGES_BY_KIND.shop;
+  return list[Math.floor(rand() * list.length) % list.length];
 }
 
 export function slugify(s) {

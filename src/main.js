@@ -28,8 +28,8 @@ import { formatLap } from './time-trial.js';
 import { createCombat } from './mantis3d.js';
 import { treeAt } from './trees.js';
 import { HALEMAUMAU } from './landmarks.js';
-import { normalizeDestinations, hqDestination, startCoords, isFruityPuppy, isRareFruit } from './destinations.js';
-import { makeOffers, decorateOffer, ensureRareFruitOffer, formatEta, formatKm, REROLL_COOLDOWN, TAGS } from './job-offers.js';
+import { normalizeDestinations, hqDestination, startCoords, isFruityPuppy, isRareFruit, isCustomProduct, customProductId, CUSTOM_PRODUCTS } from './destinations.js';
+import { makeOffers, decorateOffer, finalizeJobOffers, formatEta, formatKm, REROLL_COOLDOWN, TAGS } from './job-offers.js';
 import { loadRegulars, saveRegulars, recordJob, getCount, tierFor, tipBonus, pickGreeting, mergeGreeterLines, REGULARS_KEY } from './regulars.js';
 import { homecomingBonus, isNearHq, emptyShift } from './shift.js';
 import { createRingField } from './ring-field.js';
@@ -314,11 +314,12 @@ function openJobBoard({ reroll = false } = {}) {
     const vessels = sea.vessels.map((v) => ({ key: v.key, kind: v.kind, ...fromWorld(v.g.position.x, v.g.position.z) }));
     const mo = makeMovingOffer({ list: destLib.list, vessels, player: here });
     if (mo) {
-      let i = board.offers.findIndex((o) => !isRareFruit(o.pkg) && !o.special);
+      let i = board.offers.findIndex((o) => !isRareFruit(o.pkg) && !isCustomProduct(o.pkg) && !o.special);
+      if (i < 0) i = board.offers.findIndex((o) => !isRareFruit(o.pkg) && !isCustomProduct(o.pkg));
       if (i < 0) i = board.offers.findIndex((o) => !isRareFruit(o.pkg));
       if (i < 0) i = board.offers.length - 1;
       mo.slot = board.offers[i].slot; board.offers[i] = decorateOffer(mo, regulars);
-      ensureRareFruitOffer(board.offers, destLib.list, here, Math.random, { regulars });
+      finalizeJobOffers(board.offers, destLib.list, here, Math.random, { regulars });
     }
   }
   board.lastKeys = new Set(board.offers.map((o) => o.key));
@@ -332,14 +333,7 @@ function rerollJobs() {
   if (!board.open || board.cool > 0 || state.paused) return;
   board.cool = REROLL_COOLDOWN; openJobBoard({ reroll: true });
 }
-// Fruity Puppy jar for cargo cards: pink lid, white jar, label reading FRUITY PUPPY
-const FP_JAR_SVG = `<svg class="fp-jar" viewBox="0 0 40 46" aria-hidden="true" focusable="false">
-  <rect x="5" y="2" width="30" height="10" rx="3" fill="#ff5fae"/><rect x="5" y="9" width="30" height="3" fill="#d9418f"/>
-  <rect x="3" y="12" width="34" height="32" rx="6" fill="#fff4fa" stroke="#ffb3d9" stroke-width="1.5"/>
-  <rect x="3" y="20" width="34" height="16" fill="#ff8cc6"/>
-  <text x="20" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">FRUITY</text>
-  <text x="20" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="6.6" font-weight="800" fill="#fff">PUPPY</text>
-</svg>`;
+const KDU_MARK = `<img class="kdu-mark" src="/art/products/kdu-64.webp" width="20" height="20" alt="">`;
 // Rare Hawaiian fruit for cargo cards: golden lilikoʻi with a green leaf
 const RARE_FRUIT_SVG = `<svg class="rf-fruit" viewBox="0 0 40 46" aria-hidden="true" focusable="false">
   <ellipse cx="28" cy="11" rx="11" ry="5.5" fill="#3ecf70" transform="rotate(-28 28 11)"/>
@@ -358,7 +352,7 @@ function renderJobBoard() {
       ? `<span class="jb-tag special"></span>`
       : o.tags.map((t) => `<span class="jb-tag ${t}">${TAGS[t].label} +${Math.round((TAGS[t].mult - 1) * 100)}%</span>`).join('');
     b.innerHTML = `<span class="jb-key">${o.slot}</span>
-      <span class="jb-pay">${glyph('kdu')}<b></b><small>KDU</small></span>
+      <span class="jb-pay">${KDU_MARK}<b></b><small>KDU</small></span>
       <span class="jb-route"><span class="jb-stop pick"><b></b><i></i></span>${glyph('next', 'jb-to')}<span class="jb-stop drop"><b></b><i></i></span></span>
       <span class="jb-meta"><span class="jb-km"></span><span class="jb-eta"></span><span class="jb-dead"></span></span>
       <span class="jb-pkg"></span>${tag}`;
@@ -373,8 +367,12 @@ function renderJobBoard() {
     b.querySelector('.jb-eta').textContent = formatEta(o.etaSec);
     b.querySelector('.jb-dead').textContent = `${formatKm(o.deadheadKm)} to pickup`;
     b.querySelector('.jb-pkg').textContent = o.pkg;
-    if (isFruityPuppy(o.pkg)) { b.classList.add('fp'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', FP_JAR_SVG); }
-    else if (isRareFruit(o.pkg)) { b.classList.add('rf'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', RARE_FRUIT_SVG); }
+    const prod = customProductId(o.pkg);
+    if (prod) {
+      const icon = CUSTOM_PRODUCTS[prod]?.icon || `/art/products/${prod}-128.webp`;
+      b.classList.add('cp', `cp-${prod}`);
+      b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', `<img class="cp-icon" src="${icon}" width="36" height="36" alt="">`);
+    } else if (isRareFruit(o.pkg)) { b.classList.add('rf'); b.querySelector('.jb-pkg').insertAdjacentHTML('afterbegin', RARE_FRUIT_SVG); }
     if (o.special) {
       const tagEl = b.querySelector('.jb-tag.special');
       if (tagEl) tagEl.textContent = o.specialName || 'Ohana run';
@@ -687,7 +685,7 @@ function ringPop(h, gain) {
   const onScreen = _popV.z < 1 && Math.abs(_popV.x) < 1.1 && Math.abs(_popV.y) < 1.1;
   const x = onScreen ? (_popV.x + 1) / 2 * innerWidth : innerWidth / 2, y = onScreen ? (1 - _popV.y) / 2 * innerHeight : innerHeight * 0.42;
   el.className = `ring-pop tier-${h.tier.id}`;
-  el.innerHTML = `${glyph('kdu')}<b>+${gain}</b>${h.combo > 1 ? `<i>x${h.combo}</i>` : ''}${h.chainBonus ? `<em>Chain +${h.chainBonus}</em>` : ''}`;
+  el.innerHTML = `${KDU_MARK}<b>+${gain}</b>${h.combo > 1 ? `<i>x${h.combo}</i>` : ''}${h.chainBonus ? `<em>Chain +${h.chainBonus}</em>` : ''}`;
   // lift it above the disc so it never sits on top of the ship
   el.style.left = `${Math.max(60, Math.min(innerWidth - 60, x))}px`; el.style.top = `${Math.max(80, Math.min(innerHeight - 80, Math.min(y, innerHeight * 0.5) - innerHeight * 0.12))}px`;
   void el.offsetWidth; el.classList.add('on');
@@ -849,7 +847,7 @@ clipEls.sound?.addEventListener('click', () => {
   clipEls.video.play?.()?.catch?.(() => {});
 });
 
-function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.tokens, onEnd, bizId = '', jar = isFruityPuppy(state.job?.pkg) } = {}) {
+function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.tokens, onEnd, bizId = '', product = customProductId(state.job?.pkg) } = {}) {
   if (!cutscenesOn || !arrivalFx) return false;
   if (state.cut) endCutscene();
   const az = Math.atan2(camera.position.x - state.pos.x, camera.position.z - state.pos.z);
@@ -866,12 +864,12 @@ function startCutscene(kind, { fromTokens = state.tokens, toTokens = state.token
     prepareClip(state.cut);
   }
   resetHeldControls();
-  arrivalFx.start(kind, pilot.id, { jar });
+  arrivalFx.start(kind, pilot.id, { product });
   document.body.classList.add('cutscene');
   if (kind === 'delivery') {
     const layer = $('coinFx');
     for (let i = 0; i < 9; i++) {
-      const c = document.createElement('div'); c.className = 'fx-coin'; c.innerHTML = glyph('kdu');
+      const c = document.createElement('div'); c.className = 'fx-coin'; c.innerHTML = KDU_MARK;
       layer.append(c); state.cut.coins.push(c);
     }
   }
@@ -1173,10 +1171,10 @@ function step(dt, t) {
       state.delivered++; localStorage.setItem('fh_jobs', state.delivered);
       deliveryReward(gain, bonus, tip);
       const dropId = dropBiz.id; // clearJob() drops the job, the clip belongs to this drop-off
-      const jar = isFruityPuppy(state.job.pkg);
+      const product = customProductId(state.job.pkg);
       clearJob();
       const after = () => openJobBoard();
-      if (!(cine && startCutscene('delivery', { fromTokens: before, toTokens: state.tokens, bizId: dropId, jar, onEnd: () => afterArrival(dropBiz, 'delivery', after) }))) afterArrival(dropBiz, 'delivery', after);
+      if (!(cine && startCutscene('delivery', { fromTokens: before, toTokens: state.tokens, bizId: dropId, product, onEnd: () => afterArrival(dropBiz, 'delivery', after) }))) afterArrival(dropBiz, 'delivery', after);
     }
   }
   // KDU rings: fly through the middle

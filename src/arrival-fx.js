@@ -2,6 +2,7 @@
 // Everything is built from primitives, positioned relative to the disc and the
 // ground under it, so it works at any destination.
 import * as THREE from 'three';
+import { CUSTOM_PRODUCTS } from './destinations.js';
 
 export const PILOT_GLOW = { drone: 0x5fd4ff, ipo: 0xff7ac0, mj: 0x7fe8ff };
 const GOLD = new THREE.Color(0xffd36b);
@@ -60,6 +61,15 @@ export function createArrivalFx(scene) {
   lid.position.y = 0.23;
   jar.add(body, band, lid); jar.visible = false; pkg.add(jar);
 
+  // Custom bottles (Face Juice, Moon Tea): a narrow body, a neck and a cap
+  const bottle = new THREE.Group();
+  const bBody = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.42, 20), new THREE.MeshStandardMaterial({ color: 0xff8a3d, roughness: 0.35, emissive: 0x331400, emissiveIntensity: 0.45 }));
+  const bNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.08, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0xff8a3d, roughness: 0.35, emissive: 0x331400, emissiveIntensity: 0.45 }));
+  bNeck.position.y = 0.26;
+  const bCap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0x1ec8c8, roughness: 0.3, metalness: 0.2, emissive: 0x083333, emissiveIntensity: 0.5 }));
+  bCap.position.y = 0.35;
+  bottle.add(bBody, bNeck, bCap); bottle.visible = false; pkg.add(bottle);
+
   // ground shockwave: flat hex ring
   const waveMat = new THREE.MeshBasicMaterial({ ...add, color: 0xffffff, opacity: 0, side: THREE.DoubleSide });
   const wave = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 6, 1), waveMat); wave.rotation.x = -Math.PI / 2; root.add(wave);
@@ -89,9 +99,21 @@ export function createArrivalFx(scene) {
 
   return {
     get active() { return root.visible; },
-    start(k, pilotId, { jar: isJar = false } = {}) {
+    start(k, pilotId, { product = null, jar: isJar = false } = {}) {
       kind = k; burstAt = null;
-      jar.visible = isJar; box.visible = edges.visible = strap.visible = !isJar;
+      const style = (product && CUSTOM_PRODUCTS[product]) || (isJar ? CUSTOM_PRODUCTS['fruity-puppy'] : null);
+      const isBottle = style?.vessel === 'bottle';
+      const isJarNow = !!(style && !isBottle);
+      jar.visible = isJarNow; bottle.visible = isBottle;
+      box.visible = edges.visible = strap.visible = !style;
+      if (style) {
+        const c = style.colors;
+        body.material.color.setHex(c.body); lid.material.color.setHex(c.lid);
+        band.material.map = style.id === 'fruity-puppy' ? labelTex : null;
+        band.material.color.setHex(c.accent); band.material.emissive.setHex(c.accent); band.material.needsUpdate = true;
+        bBody.material.color.setHex(c.body); bNeck.material.color.setHex(c.body);
+        bCap.material.color.setHex(c.lid);
+      }
       tint.setHex(PILOT_GLOW[pilotId] ?? PILOT_GLOW.drone);
       for (const m of [beamMat, coreMat, waveMat, wave2.material, ...rings.map((r) => r.material)]) m.color.copy(tint);
       coreMat.color.lerp(new THREE.Color(0xffffff), 0.15);
@@ -153,6 +175,6 @@ export function createArrivalFx(scene) {
     },
     stop() { root.visible = false; burstAt = null; },
     // exposed for screenshots and tests in the browser
-    _parts: { beam, pkg, sparks, wave, jar },
+    _parts: { beam, pkg, sparks, wave, jar, bottle },
   };
 }

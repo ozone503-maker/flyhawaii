@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { normalizeDestinations, isRareFruit, isFruityPuppy, isFruitSource, rareFruitPackage, RARE_FRUIT_PACKAGES, FRUITY_PUPPY_SHARE } from '../src/destinations.js';
+import { normalizeDestinations, isRareFruit, isFruitSource, rareFruitPackage, RARE_FRUIT_PACKAGES } from '../src/destinations.js';
 import { makeOffers, ensureRareFruitOffer } from '../src/job-offers.js';
 
 const shipped = normalizeDestinations(JSON.parse(readFileSync(new URL('../public/destinations/destinations.json', import.meta.url))));
@@ -54,14 +54,6 @@ test('rerolls and Ohana specials still keep a rare fruit order', () => {
   }
 });
 
-test('Fruity Puppy stays about half of board offers after the fruit guarantee', () => {
-  const rand = seeded(11); let fp = 0, n = 0;
-  for (let i = 0; i < 400; i++) {
-    for (const o of makeOffers(shipped, { lat: 19.48148, lon: -155.098468 }, rand)) { n++; if (isFruityPuppy(o.pkg)) fp++; }
-  }
-  const share = fp / n;
-  assert.ok(Math.abs(share - FRUITY_PUPPY_SHARE) < 0.08, `share ${share.toFixed(2)}`);
-});
 
 test('ensureRareFruitOffer is a no-op when a fruit order is already on the board', () => {
   const offers = [
