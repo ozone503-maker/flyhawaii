@@ -56,7 +56,7 @@ export function isFruityPuppy(pkg) { return /fruity puppy/i.test(String(pkg || '
 // carries at least one of these (see ensureRareFruitOffer in job-offers.js).
 // Pickups prefer farms and markets, including FlashTown HQ.
 export const RARE_FRUIT_PACKAGES = [
-  'a basket of ʻōhelo berries',
+  'a crate of papaya',
   'a crate of mountain apples',
   'a crate of ʻōhiʻa ʻai',
   'a crate of rambutan',
@@ -67,21 +67,22 @@ export const RARE_FRUIT_PACKAGES = [
   'a box of rollinia',
   'a crate of yellow lilikoʻi',
   'a crate of purple lilikoʻi',
-  'a box of longan',
+  'a bundle of spearmint',
   'a basket of poha berries',
   'a crate of soursop',
-  'a box of egg fruit',
+  'a box of aloe leaves',
   'a sack of cacao pods',
-  'a box of miracle fruit',
+  'a bundle of cranberry hibiscus',
+  'a crate of ice cream bean pods',
 ];
 
 // Places that already grow or sell fruit, used to flavor the pick when we can.
 const RARE_FRUIT_AT = {
   'flashtown-hq': ['a crate of yellow lilikoʻi', 'a crate of purple lilikoʻi', 'a crate of rambutan', 'a crate of abiu', 'a box of rollinia', 'a crate of soursop', 'a sack of cacao pods'],
-  'volcano-farmers-market': ['a basket of ʻōhelo berries', 'a basket of poha berries', 'a crate of yellow lilikoʻi', 'a crate of mountain apples'],
-  'hilo-farmers-market': ['a crate of rambutan', 'a box of longan', 'a box of mangosteen', 'a basket of jaboticaba', 'a crate of soursop', 'a box of miracle fruit'],
-  'makuu-farmers-market': ['a crate of rambutan', 'a sack of cacao pods', 'a crate of abiu', 'a box of rollinia', 'a crate of soursop', 'a crate of purple lilikoʻi', 'a box of miracle fruit'],
-  'kona-farmers-market': ['a crate of white pineapple', 'a sack of cacao pods', 'a box of egg fruit', 'a box of miracle fruit', 'a crate of yellow lilikoʻi'],
+  'volcano-farmers-market': ['a crate of papaya', 'a basket of poha berries', 'a crate of yellow lilikoʻi', 'a crate of mountain apples'],
+  'hilo-farmers-market': ['a crate of rambutan', 'a bundle of spearmint', 'a box of mangosteen', 'a basket of jaboticaba', 'a crate of soursop', 'a bundle of cranberry hibiscus'],
+  'makuu-farmers-market': ['a crate of rambutan', 'a sack of cacao pods', 'a crate of abiu', 'a box of rollinia', 'a crate of soursop', 'a crate of purple lilikoʻi', 'a crate of ice cream bean pods'],
+  'kona-farmers-market': ['a crate of white pineapple', 'a sack of cacao pods', 'a box of aloe leaves', 'a crate of ice cream bean pods', 'a crate of yellow lilikoʻi'],
   'uncle-roberts-awa-club': ['a crate of rambutan', 'a sack of cacao pods', 'a crate of soursop', 'a basket of jaboticaba', 'a crate of purple lilikoʻi'],
 };
 
@@ -91,7 +92,7 @@ function foldFruit(s) {
     .replace(/[\u02bb\u02bc']/g, '');
 }
 
-const RARE_FRUIT_RE = /ohelo|mountain apple|ohia ai|rambutan|mangosteen|white pineapple|jaboticaba|abiu|rollinia|lilikoi|passion fruit|longan|poha|\bsoursop\b|egg fruit|canistel|cacao|miracle fruit/;
+const RARE_FRUIT_RE = /papaya|spearmint|\baloe\b|cranberry hibiscus|ice cream bean|mountain apple|ohia ai|rambutan|mangosteen|white pineapple|jaboticaba|abiu|rollinia|lilikoi|passion fruit|poha|\bsoursop\b|cacao/;
 
 export function isRareFruit(pkg) { return RARE_FRUIT_RE.test(foldFruit(pkg)); }
 
