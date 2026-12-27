@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head>
+<base href="/dirty-fruit/"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>Jungle Smuggler: Eden Roc</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#06100a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
+#wrap{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#dash{z-index:2}
+#hud{position:absolute;top:max(8px,env(safe-area-inset-top));left:10px;right:10px;display:flex;justify-content:space-between;gap:6px;pointer-events:none;z-index:4;text-shadow:0 2px 8px #000}
+.pill{background:linear-gradient(180deg,rgba(18,28,16,.86),rgba(4,8,4,.92));border:1px solid rgba(168,162,143,.30);border-radius:999px;padding:5px 10px;font-weight:900;font-size:11px;letter-spacing:.05em;backdrop-filter:blur(8px);box-shadow:0 4px 14px rgba(0,0,0,.5);white-space:nowrap}
+#smooth{color:#86efac;border-color:rgba(74,222,128,.45)}
+#mode{color:#f8fafc;border-color:rgba(212,35,42,.55)}
+#cargo{color:#fbbf24;border-color:rgba(251,191,36,.45)}
+#wallet{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 34px);z-index:4;background:linear-gradient(180deg,rgba(20,16,4,.88),rgba(4,8,4,.92));border:1px solid rgba(251,191,36,.7);color:#fde68a;border-radius:999px;padding:4px 10px;font-weight:900;font-size:11px;letter-spacing:.04em;pointer-events:none;text-shadow:0 2px 8px #000}
+.side{position:absolute;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 34px);z-index:6;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+.side button{border:1px solid rgba(255,255,255,.3);background:rgba(4,8,4,.78);color:#e8e2cf;border-radius:999px;padding:4px 9px;font-size:10px;font-weight:800;letter-spacing:.04em;backdrop-filter:blur(6px);min-height:26px}
+#mini{position:relative;inset:auto;width:96px;height:96px;border-radius:50%;box-shadow:0 4px 14px rgba(0,0,0,.6);cursor:pointer}
+#tirePill{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 60px);z-index:4;background:linear-gradient(180deg,rgba(18,28,16,.86),rgba(4,8,4,.92));border:1px solid rgba(168,162,143,.4);color:#e8e2cf;border-radius:999px;padding:3px 9px;font-weight:900;font-size:10px;letter-spacing:.03em;pointer-events:none;white-space:nowrap}
+#ipo{position:absolute;left:10px;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 86px);pointer-events:none;display:flex;justify-content:center;z-index:4;padding:0 110px}
+#ipo span{background:linear-gradient(180deg,rgba(4,8,4,.82),rgba(18,28,16,.86));border-left:4px solid #d4232a;border-top:1px solid rgba(255,255,255,.12);border-radius:10px;padding:5px 10px;font-size:12px;font-weight:700;max-width:480px;text-align:center;backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.45);line-height:1.25}
+#overlay{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:24px 20px max(28px,env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(6,16,10,.10) 0%,rgba(6,16,10,.06) 44%,rgba(6,16,10,.82) 74%,rgba(6,16,10,.96) 100%)}
+#overlay .city-tag{font-size:11px;font-weight:900;letter-spacing:.22em;color:#86efac;text-transform:uppercase;background:rgba(4,8,4,.74);border:1px solid rgba(74,222,128,.55);border-radius:999px;padding:4px 12px;margin-bottom:8px;box-shadow:0 0 18px rgba(74,222,128,.35);text-align:center}
+#overlay h1{font-family:Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;font-size:clamp(42px,12vw,74px);line-height:.90;margin:0;text-align:center;letter-spacing:.03em;background:linear-gradient(180deg,#ffffff 0%,#e8e2cf 48%,#a8a28f 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 18px rgba(0,0,0,.95))}
+#overlay h1 em{background:linear-gradient(180deg,#fde68a 0%,#f59e0b 50%,#d4232a 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;font-style:normal}
+#overlay p{font-size:14px;font-weight:700;text-align:center;margin:10px 0 16px;text-shadow:0 2px 12px #000;max-width:420px;color:#e8e2cf;line-height:1.35}
+.bigbtn{pointer-events:auto;border:2px solid rgba(254,240,138,.7);border-radius:999px;padding:16px 38px;font-size:20px;font-weight:900;letter-spacing:.07em;background:linear-gradient(135deg,#f59e0b 0%,#d4232a 55%,#16a34a 100%);color:#fff;box-shadow:0 0 28px rgba(212,35,42,.5),0 10px 28px rgba(0,0,0,.6);cursor:pointer;text-shadow:0 2px 6px rgba(0,0,0,.5)}
+.bigbtn:active{transform:scale(.97)}.bigbtn:disabled{opacity:.55}
+#loading{font-size:12px;font-weight:800;color:#86efac;min-height:16px;margin-top:8px}
+#mapWrap{position:absolute;inset:0;background:rgba(4,8,4,.94);z-index:20}#mapWrap[hidden]{display:none}
+#bigmap{width:100%;height:100%}
+.hidden{display:none!important}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head><body><div id="wrap">
+<canvas id="world"></canvas>
+<canvas id="dash"></canvas>
+<div id="hud"><div class="pill" id="smooth">SMOOTH 0</div><div class="pill" id="mode">JAR RUN</div><div class="pill" id="cargo">BED EMPTY</div></div>
+<div id="wallet">FLASHTOWN WALLET 0 KDU</div>
+<div id="tirePill">TIRES 4 4 4 4</div>
+<div class="side">
+  <button id="sound">SOUND ON</button>
+  <button id="view">VIEW: HOOD</button>
+  <canvas id="mini" width="192" height="192" aria-label="Map"></canvas>
+  <button id="road">BACK TO ROAD</button>
+  <button id="rain">RAIN OFF</button>
+</div>
+<div id="ipo"><span id="ipoText">Ipo: Hold dat big GAS pedal fo roll. Thumb on top da wheel.</span></div>
+<div id="overlay">
+  <div class="city-tag">EDEN ROC · MOUNTAIN VIEW · BIG ISLAND</div>
+  <h1>JUNGLE<br><em>SMUGGLER</em></h1>
+  <p>Real volcano roads from FlashTown down to Mountain View. Buy low, sell high in Kudokens: fruit, Fruity Puppy and Thorny Toad ingredients and jungle junk from the crew and the neighbors. Stash your KDU at FlashTown. Drive smooth or the jars break.</p>
+  <button class="bigbtn" id="startBtn" disabled>TAP TO DRIVE</button>
+  <div id="loading">Loading Eden Roc</div>
+  <p style="font-size:12px;opacity:.88;margin:10px 0 0">Thumb on top of wheel steers. Big GAS, BRAKE, REV and SHIFT pads on the right. Roads © OpenStreetMap contributors.</p>
+</div>
+<div id="mapWrap" hidden><canvas id="bigmap"></canvas></div>
+</div>
+<script type="module" src="./game.js"></script>
+</body></html>
