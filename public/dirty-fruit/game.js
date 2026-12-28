@@ -933,7 +933,7 @@ const rearMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35
 TL.load('art/photo/truck-rear.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; rearMat.map = t; rearMat.needsUpdate = true; });
 const REAR_W = 2.45, REAR_H = REAR_W * 422 / 768 * 1.35;
 const rearPhoto = new THREE.Mesh(new THREE.PlaneGeometry(REAR_W, REAR_H), rearMat);
-rearPhoto.position.set(0, 0.28 + REAR_H / 2, -2.7); rearPhoto.rotation.set(-0.28, Math.PI, 0); rearPhoto.visible = false; truck.add(rearPhoto);
+const REAR_Y = 0.28 + REAR_H / 2; rearPhoto.position.set(0, REAR_Y, -2.7); rearPhoto.rotation.set(-0.28, Math.PI, 0); rearPhoto.visible = false; truck.add(rearPhoto);
 truck.traverse(o => { if (o.isMesh && o.material !== glass) { o.castShadow = true; o.receiveShadow = true; } });
 // cargo in the bed
 const cargoGroup = new THREE.Group(); body.add(cargoGroup);
@@ -969,7 +969,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const GEAR_TOP = W.GEAR_TOP, MPH_PER_UNIT = 52;
 const TRIM = ['#d4232a', '#fbbf24', '#4ade80']; // lehua red, gold, fern green
 
-const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
+const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, kick: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
 const P = { steer: 0, targetSteer: 0, wheel: 0, gear: 1, rpm: .18, gas: 0, gasTarget: 0, brake: 0, brakeTarget: 0, rev: 0, revTarget: 0 };
 try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; } catch (e) { S.kdu = 150; }
 function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car) })); } catch (e) { } }
@@ -1241,7 +1241,7 @@ function cycleCam() { S.cam = CAMS[(CAMS.indexOf(S.cam) + 1) % CAMS.length]; $('
 $('view').onclick = e => { e.stopPropagation(); cycleCam(); };
 addEventListener('wheel', e => { if (S.cam === 'top') S.topH = clamp(S.topH * (e.deltaY > 0 ? 1.12 : 0.89), 35, 420); }, { passive: true });
 function updateCamera(dt) {
-  const fx = Math.sin(T.h), fz = Math.cos(T.h), shake = Math.min(0.25, (T.vis || 0) * 0.01);
+  const fx = Math.sin(T.h), fz = Math.cos(T.h), shake = Math.min(0.25, (T.vis || 0) * 0.01) + S.kick;
   interior.forEach(m => { m.visible = S.cam !== 'hood'; });
   uTop.value = S.cam === 'top' ? 1 : 0;
   for (const k in WALLS) for (const im of WALLS[k]) im.visible = S.cam !== 'top';
@@ -1443,6 +1443,37 @@ function handleArrival(dt) {
   }
   return d;
 }
+// The road in your hands: the phone buzzes on every pothole, gravel rattle, bump and crash (Android vibrates;
+// iPhone browsers ignore it), and the camera and truck kick by the same amount.
+const canBuzz = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+let buzzUntil = 0, buzzLvl = 0, gravelT = 0;
+function buzz(ms, lvl, pattern) {
+  const t = performance.now();
+  if (t < buzzUntil && lvl <= buzzLvl) return;
+  buzzUntil = t + ms; buzzLvl = lvl;
+  if (canBuzz) try { navigator.vibrate(pattern || Math.round(ms)); } catch (e) {}
+}
+function feelRoad(dt) {
+  const sp = Math.abs(T.v), hit = T.hit || 0, imp = T.impact || 0, jolt = T.jolt || 0, rat = T.rattle || 0;
+  if (performance.now() > buzzUntil) buzzLvl = 0;
+  if (hit > 3) {                                   // crash: truck, wreck, boulder or a crew ram
+    const k = Math.min(1, (hit - 3) / 9);
+    buzz(160 + k * 260, 4, [90 + k * 160, 40, 60 + k * 120, 30, 40]); S.kick = Math.max(S.kick, 0.35 + k * 0.45);
+  } else if (imp > 2.2 || jolt > 70) {             // landing hard, or a deep pothole
+    const k = Math.min(1, Math.max((imp - 2.2) / 4, (jolt - 70) / 90));
+    buzz(70 + k * 110, 3); S.kick = Math.max(S.kick, 0.18 + k * 0.25);
+  } else if (jolt > 38) {                          // pothole or a heave in the road
+    const k = Math.min(1, (jolt - 38) / 32);
+    buzz(28 + k * 40, 2); S.kick = Math.max(S.kick, 0.07 + k * 0.1);
+  } else if (sp > 2.5) {                           // cinder gravel, dirt or jungle: a ticking that quickens with speed
+    const inf = T.info || {}, paved = inf.onRoad && (inf.paved || inf.type === 'P' || inf.type === 'T');
+    const rough = paved ? Math.max(0, rat - 2.5) : 0.8 + rat;
+    if (rough > 0) {
+      gravelT -= dt;
+      if (gravelT <= 0) { gravelT = clamp(0.36 - sp * 0.009 - rough * 0.02, 0.08, 0.34); buzz(clamp(7 + rough * 3 + sp * 0.12, 8, 26), 1); S.kick = Math.max(S.kick, Math.min(0.05, rough * 0.012)); }
+    }
+  }
+}
 function damage(dt) {
   // Four tires, each wearing at its own rate: potholes and bad roads chew them up. 4 hearts a tire.
   const q = W.roadAt(T.x, T.z), sp = Math.abs(T.v);
@@ -1537,6 +1568,7 @@ function bumpPlayer(car, x, z) {
   car.bump = 3; car.wait = 1.6;
   const rel = Math.abs(T.v) + (car.run ? car.run.speed : 10);
   T.x += dx / (d || 1) * (2.9 - d); T.z += dz / (d || 1) * (2.9 - d); T.v *= 0.45; T.hit = Math.max(T.hit || 0, Math.min(14, 5 + rel * 0.35)); S.shake = 10;
+  { const k = Math.min(1, (T.hit - 3) / 9); buzz(160 + k * 260, 4, [90 + k * 160, 40, 60 + k * 120, 30, 40]); S.kick = Math.max(S.kick, 0.35 + k * 0.45); }
   ipo(CREWK[car.who].name + ': "' + say(car.who, 'ram') + '"'); beep(90, .18, 'sawtooth', .07);
 }
 function updateTraffic(dt) {
@@ -1579,6 +1611,7 @@ function tick(now) {
     updateControls(dt);
     T.step(dt, { steer: P.steer, gas: P.gas, brake: P.brake, rev: P.rev, auto: true }, win);
     T.vis = Math.max(T.rattle, T.jolt / 8);
+    feelRoad(dt);
     if ((T.vis || 0) < 4 && T.v > 8) { cleanT += dt; if (cleanT > 2) { cleanT = 0; addScore(10); } }
     damage(dt);
     d = handleArrival(dt);
@@ -1586,7 +1619,7 @@ function tick(now) {
     TRADE.update(dt, frame);
     updateTraffic(dt);
     { const Bd = W.BOUNDS, m = Math.min(T.x - Bd.x0, Bd.x1 - T.x, T.z - Bd.z0, Bd.z1 - T.z); if (m < 25 && S.time - edgeT > 8) { edgeT = S.time; ipo('Dat\'s da edge of Eden Roc. Turn around, brah.'); } }
-    S.shake = Math.max(0, S.shake - dt * 24); S.flash = Math.max(0, S.flash - dt); S.walletPulse = Math.max(0, S.walletPulse - dt);
+    S.shake = Math.max(0, S.shake - dt * 24); S.kick = Math.max(0, S.kick - dt * 2.2 - S.kick * dt * 4); S.flash = Math.max(0, S.flash - dt); S.walletPulse = Math.max(0, S.walletPulse - dt);
     if (arrivalBanner.t > 0) arrivalBanner.t -= dt;
     floaters.forEach(f => { f.t -= dt; f.y -= 34 * dt; }); floaters = floaters.filter(f => f.t > 0);
     if (frame % 2 === 0) drawMini();
@@ -1597,6 +1630,7 @@ function tick(now) {
   wheelMesh.rotation.z = T.steer * 2.2;
   blob.position.set(T.x, W.terrainY(T.x, T.z) + 0.12, T.z); blob.rotation.y = T.h; blob.material.opacity = Math.max(0, 1 - T.air * 2);
   cargoGroup.position.y = (T.vis || 0) > 5 ? Math.random() * 0.03 : 0;
+  { const b = S.kick + Math.min(0.03, (T.vis || 0) * 0.003); rearPhoto.position.y = REAR_Y + (Math.random() - .3) * b * 0.55; rearPhoto.rotation.z = (Math.random() - .5) * b * 0.18; }
   skyMat.uniforms.t.value = now / 1000; sky.position.copy(camera.position);
   const rr2 = S.rain ? 1 : 0; skyMat.uniforms.rain.value += (rr2 - skyMat.uniforms.rain.value) * Math.min(1, dt);
   const wet = skyMat.uniforms.rain.value;
