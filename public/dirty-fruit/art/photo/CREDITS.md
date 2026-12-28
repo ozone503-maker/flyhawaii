@@ -28,6 +28,7 @@ The cutouts and walls are cropped, keyed for transparency, color graded and resi
 | car-chevy-flames.webp | Another old Chevy pickup | John Lloyd | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Another_old_Chevy_pickup_(3044759005).jpg |
 | car-chevy-blue.webp | Abandoned Blue 1973 Chevrolet pickup truck in grass | Cristofer | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Abandoned_Blue_1973_Chevrolet_pickup_truck_in_grass_(16879531970).jpg |
 | car-wreck.webp | Car-wreck-3183452 1920 | Bluesnap | CC0 | https://commons.wikimedia.org/wiki/File:Car-wreck-3183452_1920.jpg |
+| truck-rear.webp (your truck from behind in the chase view, and crew trucks seen from behind) | 1983 Jeep J-10 132 wb 360-auto WV-re | Christopher Ziemnowicz (CZmarlin) | CC0 | https://commons.wikimedia.org/wiki/File:1983_Jeep_J-10_132_wb_360-auto_WV-re.jpg |
 | car-bedford.webp, truck-tailgate.webp | Rusty vintage Bedford pickup truck | Lkabs | CC0 | https://commons.wikimedia.org/wiki/File:Rusty_vintage_Bedford_pickup_truck.jpg |
 
 CC BY 3.0 US: https://creativecommons.org/licenses/by/3.0/us/
@@ -36,5 +37,5 @@ CC BY 2.0: https://creativecommons.org/licenses/by/2.0/
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 
 Road textures (asphalt, basalt gravel), grass and bark in art/tex are real photo scans from Poly Haven, CC0.
-Truck photos: license plates, badges and logos are blurred. Your truck's paint panel is cut from the white pickup in Vintage truck, its tailgate from the Bedford photo.
+Truck photos: license plates, badges and logos are blurred (the Jeep lettering on the J-10 tailgate is painted out). Your truck's paint panel is cut from the white pickup in Vintage truck, its tailgate from the Bedford photo.
 Loulu, lava rock and the jungle floor are still the Monkey Jockey rainforest art (art/jungle), since no clean free photos of those were found.

@@ -458,7 +458,7 @@ export function* buildWindow(cx, cz, quality = 1) {
   // Roadside jungle from real Big Island photos (art/photo/CREDITS.md): uluhe cutouts at the shoulder, photo walls of uluhe,
   // hapuu and ginger along Volcano roads behind them, ohia forest behind that, hapuu, ginger and taro cutouts mixed in.
   // Loulu and lava rock are still the Monkey Jockey art.
-  const SP = { fern: [], hapuu: [], loulu: [], ginger: [], taro: [], rock: [] }, WALL = { near: [], far: [] }, WRECK = [], POLES = [];
+  const SP = { fern: [], hapuu: [], loulu: [], ginger: [], taro: [], rock: [] }, WALL = { near: [], far: [] }, WRECK = [], POLES = [], BOULDERS = [];
   const SR = quality < 1 ? 210 : 260, SR2 = SR * SR, fstep = quality > 1 ? 1.5 : quality < 1 ? 2.2 : 1.8;
   const freeAt = (x, z, m) => { const q = roadAt(x, z); return !q.seg || q.edge > m; };
   // every driveway mouth stays open: no jungle, wrecks or poles in the turn-in
@@ -506,7 +506,19 @@ export function* buildWindow(cx, cz, quality = 1) {
           wall(WALL.far, hw + SH + 5.5 + 2.5 * h2, 13, Math.max(1, Math.round(8.5 / fstep)), 0.9, SH + 3, 0.42);
           // abandoned cars on the shoulder, half swallowed by ginger and uluhe, sitting on flat tires
           const h3 = hash2(idx * 17 + sd * 5 + 3, ri * 31 + 3);
-          if (h3 < (big ? 0.006 : 0.017)) {
+          // basalt boulders on the shoulder, the kind people roll out to keep cars off their land
+          const h4 = hash2(idx * 23 + sd * 7 + 11, ri * 13 + 5);
+          if (h4 < 0.09) {
+            const n = 1 + Math.floor(h1 * 3);
+            for (let q = 0; q < n; q++) {
+              const off = hw + SH - 1.2 + 1.6 * hash2(idx + q, ri + 3 * q), along = (q - 1) * (1.2 + h2), x = px - tz * sd * off + tx * along, z = pz + tx * sd * off + tz * along;
+              if (clearingAt(x, z) > 0.5 || !freeAt(x, z, SH - 2) || inGap(x, z, 4)) continue;
+              const sc = 0.45 + 0.75 * hash2(q * 5 + idx, ri + 1);
+              BOULDERS.push(x, terrainY(x, z) - sc * 0.25, z, sc, hash2(idx, q + sd) * 6.28);
+              obst.push(x, z, sc * 0.8);
+            }
+          }
+          if (h3 < (big ? 0.012 : 0.034)) {
             const off = hw + SH - 1.4 + 1.4 * h1, x = px - tz * sd * off, z = pz + tx * sd * off;
             if (clearingAt(x, z) < 0.5 && freeAt(x, z, SH - 2.2) && !inGap(x, z, 7)) {
               WRECK.push(x, terrainY(x, z) - 0.22, z, 0.92 + 0.16 * h2, h2 < 0.5 ? -1 : 1, Math.floor(hash2(ri + 7, idx) * 7));
@@ -540,7 +552,7 @@ export function* buildWindow(cx, cz, quality = 1) {
     if (hh < 0.35 || clearingAt(x, z) > 0.45 || !freeAt(x, z, 6)) continue;
     SP.fern.push(x, surface(x, z, null) - 0.2, z, 2.4 + 1.8 * hh, hh < 0.67 ? -1 : 1);
   }
-  out.sprites = SP; out.walls = WALL; out.wrecks = WRECK; out.poles = POLES;
+  out.sprites = SP; out.walls = WALL; out.wrecks = WRECK; out.poles = POLES; out.boulders = BOULDERS;
   // potholes you can see: the same cells the truck drops into
   const HOLES = [], seen = new Set();
   roads.forEach(r => {
@@ -609,7 +621,12 @@ export class Truck {
     const vmax = info.type === 'P' || info.type === 'T' ? 40 : onRoad ? (info.paved ? 33 : 27) : 14;
     let a = 0;
     if (grounded) {
-      if (inp.gear) {
+      if (inp.auto) {
+        const vtop = info.type === 'P' || info.type === 'T' ? 48 : onRoad ? (info.paved ? 42 : 36) : 15;
+        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 13 * Math.max(0, 1 - this.v / vtop) ** 0.7;
+        else if (inp.rev > .03) a = this.v > 0.3 ? -inp.rev * 12 : -inp.rev * 5 * Math.max(0, 1 + this.v / 10);
+        if (inp.brake > .03) a += -Math.sign(this.v) * inp.brake * (9 + Math.abs(this.v) * 0.3);
+      } else if (inp.gear) {
         const top = Math.min(GEAR_TOP[inp.gear] * SPEED_UNIT * 1.04, vmax);
         if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 10 : inp.gas * (1.25 + .85 / inp.gear) * 4.2 * Math.max(0, 1 - this.v / top);
         else if (inp.rev > .03) a = this.v > 0.3 ? -inp.rev * 10 : -inp.rev * 4 * Math.max(0, 1 + this.v / 9);
@@ -620,7 +637,7 @@ export class Truck {
         if (inp.brake) a += this.v > 0 ? -12 : this.v < 0 ? 12 : 0;
       }
       const roll = (onRoad ? (info.paved ? 0.12 : 0.35) : 0.35 + 2.2 * offRoadness);
-      const drag = Math.sign(this.v) * (roll + (0.0028 + 0.03 * offRoadness) * this.v * this.v);
+      const drag = Math.sign(this.v) * (roll + ((inp.auto ? 0.0014 : 0.0028) + 0.03 * offRoadness) * this.v * this.v);
       a -= Math.abs(drag) > Math.abs(this.v) / dt ? this.v / dt : drag;
       a -= G * Math.sin(this.pitch) * 0.9; // hills
       this.h -= (this.v / TRUCK.wb) * Math.tan(this.steer) * dt;
