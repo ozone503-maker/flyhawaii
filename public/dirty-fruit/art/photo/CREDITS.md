@@ -12,6 +12,14 @@ These are Jessie's own photos of Eden Roc roads, and they come first: every road
 | car-jeep.webp | the old green Jeep in the brush, same grid |
 | yard-boat.webp, yard-atv.webp | the boat on its trailer and the ATV (boat name and trailer plate blurred) |
 
+## Aerial photos (the map you drive on)
+
+art/aerial/ is cut from the USDA NAIP 2021 Hawaii aerial photos (National Agriculture Imagery Program, USDA Farm Production and Conservation Business Center), public domain, read through the federal GeoPlatform NAIP image service. The photos are 1 m a pixel over Eden Roc and 5 m a pixel around it. They were taken in 2021, are not sharpened, and keep the clouds the plane flew through, including the one over FlashTown. Where the flight has no photo, the strip is filled with jungle canopy cut from the same photos and the OpenStreetMap roads are drawn in.
+
+## Overhead truck
+
+art/top/pickup-render.webp is the game's own photo-painted pickup (paint from the CC0 Vintage truck photo above), rendered straight down. Every crew truck is this picture recolored until Muse's overhead photos go in art/top/ (see art/top/README.md).
+
 ## Free photos (Wikimedia Commons)
 
 Cutouts that fill in where his photos don't reach: single plants, parked pickups and one wreck. The plants are mostly Big Island (Volcano and Hawaii Volcanoes National Park); the taro is from Maui.

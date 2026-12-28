@@ -5,7 +5,7 @@
 
 export const BASE_IDS = ['jessie', 'ryan', 'erv', 'ipo', 'vidu', 'dirtyblakk', 'jeff', 'dia', 'maxwell', 'shockbot', 'tank', 'buffbro',
   'pilot', 'monkey', 'fonk', 'gavin', 'rich', 'mantis', '4waze', 'jay', 'nonna', 'dave', 'skippy', 'dinny'];
-export const ACTIONS = ['intro', 'chase', 'ram', 'lost-them', 'jacked', 'ghosts', 'race-win', 'race-lose', 'big-deal', 'stash', 'wreck', 'dogs', 'market-news'];
+export const ACTIONS = ['intro', 'chase', 'ram', 'lost-them', 'jacked', 'ghosts', 'race-win', 'race-lose', 'big-deal', 'stash', 'wreck', 'dogs', 'market-news', 'fight', 'fight-win', 'fight-lose'];
 const TAKES = 3;
 // files from the first Grok video brief still count, under the key they fit
 const OLD = {
