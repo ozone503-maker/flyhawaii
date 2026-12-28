@@ -160,20 +160,29 @@ export function spotWave(s, id, t) {
   const p = 140 + 200 * h01(s.id, id, 'p');
   return 1 + 0.14 * Math.sin(t * 2 * Math.PI / p + 6.28 * h01(s.id, id, 'f'));
 }
+// Market news, Drug Wars style: one item booms or crashes all over Eden Roc for a couple of minutes.
+export const NEWS = {};   // id -> { ask, bid, until, kind }
+function newsMult(id, t, side) { const n = NEWS[id]; return n && n.until > t ? n[side] : 1; }
+export function makeNews(t, rnd = Math.random) {
+  const pool = ITEMS.filter(i => !NEWS[i.id] || NEWS[i.id].until < t), it = pool[Math.floor(rnd() * pool.length)]; if (!it) return null;
+  const boom = rnd() < 0.5;
+  NEWS[it.id] = boom ? { kind: 'boom', ask: 1.35, bid: 2.1, until: t + 130 } : { kind: 'crash', ask: 0.4, bid: 0.6, until: t + 130 };
+  return { id: it.id, name: it.name, icon: it.icon, kind: NEWS[it.id].kind };
+}
 // What the player pays this spot for one.
 export function askPrice(s, id, t) {
   const f = (0.62 + 0.42 * h01(s.id, id, 'a') - (s.kind === 'stand' ? 0.12 : 0)) * (s.discount || 1), sp = s.special && s.special[id];
   const m = sp && sp.until > t ? sp.mult : 1;
-  return Math.max(1, Math.round(ITEM[id].base * f * marketWave(id, t) * spotWave(s, id, t) * (1 + (s.press[id] || 0)) * m));
+  return Math.max(1, Math.round(ITEM[id].base * f * marketWave(id, t) * spotWave(s, id, t) * (1 + (s.press[id] || 0)) * m * newsMult(id, t, 'ask')));
 }
 // What this spot pays the player for one.
 export function bidPrice(s, id, t) {
   const f = (0.95 + 0.6 * h01(s.id, id, 'b')) * (s.need && s.need.includes(id) ? 1.35 : 1) * (s.core && !s.core.includes(id) ? 0.55 : 1), w = s.want && s.want[id];
   const m = w && w.until > t ? w.mult : 1;
-  return Math.max(1, Math.round(ITEM[id].base * f * marketWave(id, t) * spotWave(s, id, t + 37) * (1 + (s.press[id] || 0)) * m));
+  return Math.max(1, Math.round(ITEM[id].base * f * marketWave(id, t) * spotWave(s, id, t + 37) * (1 + (s.press[id] || 0)) * m * newsMult(id, t, 'bid')));
 }
 // Average price around the neighborhood right now, for the trunk cards.
-export function streetPrice(id, t) { return Math.max(1, Math.round(ITEM[id].base * marketWave(id, t))); }
+export function streetPrice(id, t) { return Math.max(1, Math.round(ITEM[id].base * marketWave(id, t) * newsMult(id, t, 'ask'))); }
 
 export function tick(spots, dt, now = 0) {
   for (const s of spots) {

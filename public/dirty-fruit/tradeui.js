@@ -55,7 +55,7 @@ const CSS = `
 `;
 
 export function initTrade(ctx) {
-  const { W, S, getT, ipo, save, beep, CREWK, crewImg, setPaint } = ctx;
+  const { W, S, getT, ipo, save, beep, CREWK, crewImg, setPaint } = ctx, ev = (k, a) => ctx.onEvent && ctx.onEvent(k, a);
   if (S.paint && setPaint) setPaint(S.paint);
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
   const SPOTS = TR.buildSpots(W), SPOT = Object.fromEntries(SPOTS.map(s => [s.id, s]));
@@ -146,8 +146,8 @@ export function initTrade(ctx) {
     const a = b.dataset.a, i = b.dataset.i, s = SPOT[open]; msg = '';
     if (a === 'close') return close();
     if (a === 'go') { const p = POSTS[+b.dataset.k]; target = SPOT[p.spot]; ipo(`${target.name.replace("'s place", "'s")} stay on your map now. Go get um before da post pau.`); close(); return; }
-    if (a === 'buy') { const r = TR.buy(S, s, i, t()); if (r) msg = r; else { beep(880, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'buy', rnd); for (const p of POSTS) if (p.kind === 'special' && p.spot === s.id && p.item === i && !p.taken) { p.taken = 'you'; p.racers = []; } } }
-    if (a === 'sell') { const r = TR.sell(S, s, i, t()); if (r) msg = r; else { beep(1320, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'sell', rnd); } }
+    if (a === 'buy') { const r = TR.buy(S, s, i, t()); if (r) msg = r; else { beep(880, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'buy', rnd); for (const p of POSTS) if (p.kind === 'special' && p.spot === s.id && p.item === i && !p.taken) { if (p.racers && p.racers.length) ev('race-win', { who: p.racers[0].who, item: i }); p.taken = 'you'; p.racers = []; } } }
+    if (a === 'sell') { const pr = TR.bidPrice(s, i, t()), r = TR.sell(S, s, i, t()); if (r) msg = r; else { beep(1320, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'sell', rnd); if (pr >= 60) ev('big-deal', { who: s.who, item: i, kdu: pr }); } }
     if (a === 'sellall') { let k = 0; while (S.trunk[i] > 0 && !TR.sell(S, s, i, t())) k++; if (k) { beep(1320, .1, 'triangle', .06); said = say(s.who || 'neighbor', 'sell', rnd); } }
     if (a === 'link') { window.open(s.link.url, '_blank'); return; }
     if (a === 'fortune') { if (S.kdu < 10) msg = 'Not enough KDU on you'; else { S.kdu -= 10; fortuneText = TR.fortune(SPOTS, S, t(), rnd).join('<br>'); ipo('Dia shuffle da cards an look at you funny.'); } }
@@ -156,7 +156,7 @@ export function initTrade(ctx) {
       if (S.trunk.tires) { S.trunk.tires--; if (!S.trunk.tires) delete S.trunk.tires; S.tyres[k] = 100; ipo(`${s.name} put your tire on da ${TIRE_N[k].toLowerCase()}.`); }
       else { const c = TR.askPrice(s, 'tires', t()); if (S.kdu < c) msg = 'Not enough KDU on you'; else { S.kdu -= c; S.tyres[k] = 100; ipo(`New ${TIRE_N[k].toLowerCase()} tire on. Good fo go.`); } } }
     if (a === 'body') { const c = bodyCost(); if (S.kdu < c) msg = 'Not enough KDU on you'; else { S.kdu -= c; S.car = 100; ipo('Truck all fixed up. Try no smash um again.'); } }
-    if (a === 'stash') { S.stash += S.kdu; S.kdu = 0; ipo('KDU stashed at FlashTown. Nobody can jack um from here.'); }
+    if (a === 'stash') { if (S.kdu >= 100) ev('stash', { kdu: S.kdu }); S.stash += S.kdu; S.kdu = 0; ipo('KDU stashed at FlashTown. Nobody can jack um from here.'); }
     if (a === 'take') { const n = Math.min(+b.dataset.n, S.stash); S.stash -= n; S.kdu += n; }
     S.walletPulse = .3; persist(); render();
   });
@@ -169,7 +169,7 @@ export function initTrade(ctx) {
   function persist() { S.spotStock = Object.fromEntries(SPOTS.map(s => [s.id, s.stock])); save(); }
   function show(id) { open = id; msg = ''; fortuneText = ''; said = SPOT[id] ? say(SPOT[id].who || 'neighbor', 'hi', rnd) : ''; sheet.hidden = false; render(); }
   function close() { open = null; sheet.hidden = true; }
-  deal.onclick = e => { e.stopPropagation(); if (near) show(near.id); };
+  deal.onclick = e => { e.stopPropagation(); if (!near) return; const n = near; if (ctx.beforeShow) ctx.beforeShow(n, () => show(n.id)); else show(n.id); };
   tb.onclick = e => { e.stopPropagation(); open === 'trunk' ? close() : show('trunk'); };
   fb.onclick = e => { e.stopPropagation(); if (open === 'feed') return close(); unread = 0; badge(); show('feed'); };
   toast.onclick = e => { e.stopPropagation(); unread = 0; badge(); show('feed'); };
@@ -186,6 +186,7 @@ export function initTrade(ctx) {
       }
       const first = p.racers.filter(r => r.arrivedAt).sort((a, b) => a.arrivedAt - b.arrivedAt)[0];
       if (first && now - first.arrivedAt > (hereMe ? 8 : 0)) {
+        if (target && target.id === sp.id) ev('race-lose', { who: first.who, item: p.item });
         p.taken = first.who; sp.stock[p.item] = 0; if (sp.special) delete sp.special[p.item];
         if (target && target.id === sp.id) target = null;
         toast.innerHTML = `<div>${avatar(p)}<span><b style="color:#b91c1c">SOLD</b> ${TR.ITEM[p.item].name} at ${sp.name.replace("'s place", "'s")}. ${CREWK[first.who].name} got there first.</span></div>`; toast.className = ''; toastT = 5;
