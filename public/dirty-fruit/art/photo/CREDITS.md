@@ -28,6 +28,8 @@ The cutouts and walls are cropped, keyed for transparency, color graded and resi
 | car-chevy-flames.webp | Another old Chevy pickup | John Lloyd | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Another_old_Chevy_pickup_(3044759005).jpg |
 | car-chevy-blue.webp | Abandoned Blue 1973 Chevrolet pickup truck in grass | Cristofer | CC BY 2.0 | https://commons.wikimedia.org/wiki/File:Abandoned_Blue_1973_Chevrolet_pickup_truck_in_grass_(16879531970).jpg |
 | car-wreck.webp | Car-wreck-3183452 1920 | Bluesnap | CC0 | https://commons.wikimedia.org/wiki/File:Car-wreck-3183452_1920.jpg |
+| dog-boxer.webp (wild dogs, the boxer-type coats) | Boxer dog posing on the grass | José Lodos Benavente (Joselodos) | CC0 | https://commons.wikimedia.org/wiki/File:Boxer_dog_posing_on_the_grass.jpg |
+| dog-hound.webp (wild dogs, the lean hound coats) | Young Ibizan Hound posing in profile | José Lodos Benavente (Joselodos) | CC0 | https://commons.wikimedia.org/wiki/File:Young_Ibizan_Hound_posing_in_profile.jpg |
 | truck-rear.webp (your truck from behind in the chase view, and crew trucks seen from behind) | 1983 Jeep J-10 132 wb 360-auto WV-re | Christopher Ziemnowicz (CZmarlin) | CC0 | https://commons.wikimedia.org/wiki/File:1983_Jeep_J-10_132_wb_360-auto_WV-re.jpg |
 | car-bedford.webp, truck-tailgate.webp | Rusty vintage Bedford pickup truck | Lkabs | CC0 | https://commons.wikimedia.org/wiki/File:Rusty_vintage_Bedford_pickup_truck.jpg |
 

@@ -981,6 +981,13 @@ function resize() {
   dash.width = VW * DPR; dash.height = VH * DPR; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   renderer.setSize(VW, VH, false); camera.aspect = VW / VH;
   const L = layout(); camera.setViewOffset(VW, VH + L.dashH, 0, L.dashH, VW, VH); camera.updateProjectionMatrix();
+  placeMapBtn(L);
+}
+// The big map: a thumb button sitting right on top of the GAS pad. Tap to open and tap again to close, or hold it open and let go.
+function placeMapBtn(L) {
+  const b = document.getElementById('mapBtn'); if (!b) return;
+  const h = 50; Object.assign(b.style, { left: L.gasX + 'px', width: L.gasW + 'px', top: (L.dashTop - h - 8) + 'px', height: h + 'px' });
+  const w = document.getElementById('mapWrap'); if (w && w.classList.contains('big')) w.style.bottom = (VH - L.dashTop + h + 16) + 'px';
 }
 addEventListener('resize', resize);
 
@@ -1356,13 +1363,25 @@ function drawMini() {
   mg.beginPath(); mg.arc(R, R, R - 2, 0, 7); mg.lineWidth = 4; mg.strokeStyle = 'rgba(251,191,36,.8)'; mg.stroke();
 }
 const big = $('bigmap'), bg = big.getContext('2d');
-function toggleMap() { $('mapWrap').hidden = !$('mapWrap').hidden; if (!$('mapWrap').hidden) drawBig(); }
+function setBigMap(open) {
+  const w = $('mapWrap'); w.classList.toggle('big', open); w.style.bottom = open ? (VH - layout().dashTop + 66) + 'px' : ''; w.hidden = !open;
+  $('mapBtn').classList.toggle('on', open); $('mapBtn').textContent = open ? 'CLOSE' : 'MAP'; if (open) drawBig();
+}
+function toggleMap() {
+  const w = $('mapWrap');
+  if (w.classList.contains('big')) { setBigMap(false); return; }
+  w.hidden = !w.hidden; if (!w.hidden) drawBig();
+}
 mini.onclick = e => { e.stopPropagation(); toggleMap(); }; $('mapWrap').onclick = toggleMap;
+{ let downT = 0, wasOpen = false; const mb = $('mapBtn');
+  mb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); wasOpen = $('mapWrap').classList.contains('big'); downT = e.timeStamp; if (!wasOpen) setBigMap(true); buzz(12, 1); });
+  mb.addEventListener('pointerup', e => { e.preventDefault(); e.stopPropagation(); const held = e.timeStamp - downT > 380; if (wasOpen || held) setBigMap(false); });
+  mb.addEventListener('click', e => e.stopPropagation()); }
 function drawBig() {
   const W2 = big.clientWidth * DPR, H2 = big.clientHeight * DPR; big.width = W2; big.height = H2;
   const sc = Math.min(W2 / mapCv.width, H2 / mapCv.height) * 0.96, ox = (W2 - mapCv.width * sc) / 2, oy = (H2 - mapCv.height * sc) / 2;
   bg.clearRect(0, 0, W2, H2); bg.globalAlpha = 0.55; bg.drawImage(mapCv, ox, oy, mapCv.width * sc, mapCv.height * sc); bg.globalAlpha = 1;
-  const Pm = (x, z) => [ox + (x - B.x0) * MS * sc, oy + (z - B.z0) * MS * sc];
+  const Pm = (x, z) => [ox + (x - B.x0) * MS * sc, oy + (z - B.z0) * MS * sc], K = $('mapWrap').classList.contains('big') ? 1.35 : 1;
   // Eden Roc's ladder: every road drawn bold, the numbered roads labeled 1 to 26
   bg.lineCap = 'round'; bg.lineJoin = 'round';
   for (const r of W.roads) {
@@ -1371,13 +1390,13 @@ function drawBig() {
     bg.lineWidth = (r.type === 'P' ? 4 : r.type === 'T' ? 3.2 : 2.4) * DPR;
     bg.beginPath(); r.pts.forEach((p, i) => { const [x, y] = Pm(p.x, p.z); i ? bg.lineTo(x, y) : bg.moveTo(x, y); }); bg.stroke();
   }
-  bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.font = `900 ${9 * DPR}px system-ui`;
+  bg.textAlign = 'center'; bg.textBaseline = 'middle'; bg.font = `900 ${9 * K * DPR}px system-ui`;
   for (const k in ROAD_NUMBERS) {
     const rs = W.roads.filter(r => r.name === ROAD_NUMBERS[k]); if (!rs.length) continue;
     // odd numbers at one end of the rung, even at the other, so the ladder's labels don't stack
     const r = rs.reduce((a, b) => (b.len || 0) > (a.len || 0) ? b : a), e0 = r.pts[0], e1 = r.pts[r.pts.length - 1], hiX = e0.x > e1.x ? e0 : e1, loX = e0.x > e1.x ? e1 : e0;
     const p = +k % 2 ? hiX : loX, [x, y] = Pm(p.x, p.z);
-    bg.beginPath(); bg.arc(x, y, 7 * DPR, 0, 7); bg.fillStyle = '#14110d'; bg.fill(); bg.lineWidth = 1.5 * DPR; bg.strokeStyle = '#fbbf24'; bg.stroke(); bg.fillStyle = '#fde68a'; bg.fillText(k, x, y + 0.5 * DPR);
+    bg.beginPath(); bg.arc(x, y, 7 * K * DPR, 0, 7); bg.fillStyle = '#14110d'; bg.fill(); bg.lineWidth = 1.5 * DPR; bg.strokeStyle = '#fbbf24'; bg.stroke(); bg.fillStyle = '#fde68a'; bg.fillText(k, x, y + 0.5 * DPR);
   }
   for (const c of TRAFFIC) { if (c.x === undefined) continue; const [x, y] = Pm(c.x, c.z); bg.beginPath(); bg.arc(x, y, 5 * DPR, 0, 7); bg.fillStyle = CREWK[c.who].color; bg.fill(); bg.lineWidth = 1.5 * DPR; bg.strokeStyle = '#000'; bg.stroke(); }
   bg.font = `800 ${13 * DPR}px system-ui`; bg.textBaseline = 'middle';
@@ -1390,7 +1409,7 @@ function drawBig() {
     const lab = l.id === 'flashtown' ? 'FlashTown' : l.label; bg.textAlign = 'left';
     bg.fillStyle = l.crew ? l.color : '#fff'; bg.strokeStyle = 'rgba(0,0,0,.7)'; bg.lineWidth = 3; bg.strokeText(lab, x + 10 * DPR, y); bg.fillText(lab, x + 10 * DPR, y);
   }
-  const [px, py] = Pm(T.x, T.z), a = Math.atan2(Math.cos(T.h), Math.sin(T.h)) + Math.PI / 2, s = 9 * DPR;
+  const [px, py] = Pm(T.x, T.z), a = Math.atan2(Math.cos(T.h), Math.sin(T.h)) + Math.PI / 2, s = 9 * K * DPR;
   bg.save(); bg.translate(px, py); bg.rotate(a); bg.fillStyle = '#fff'; bg.strokeStyle = '#000'; bg.lineWidth = 2; bg.beginPath(); bg.moveTo(0, -s); bg.lineTo(s * .7, s * .8); bg.lineTo(0, s * .35); bg.lineTo(-s * .7, s * .8); bg.closePath(); bg.fill(); bg.stroke(); bg.restore();
   bg.fillStyle = 'rgba(255,255,255,.8)'; bg.font = `600 ${11 * DPR}px system-ui`; bg.textAlign = 'left'; bg.fillText('Eden Roc · roads © OpenStreetMap · tap to close', 12 * DPR, H2 - 12 * DPR);
 }
@@ -1590,6 +1609,109 @@ function updateTraffic(dt) {
   }
   for (const k in RACER_CARS) if (!live.has(k)) { const c = RACER_CARS[k]; scene.remove(c.spr, c.tag); delete RACER_CARS[k]; }
 }
+// ---- wild dogs: packs loose all over Eden Roc, trotting the shoulders and darting across in front of you ----
+const DOG_KINDS = [
+  { file: 'art/photo/dog-boxer.webp', w: 1.12, h: 1.12 * 358 / 512, faces: 1 },   // faces right in the photo
+  { file: 'art/photo/dog-hound.webp', w: 1.2, h: 1.2 * 339 / 512, faces: -1 },    // faces left
+];
+for (const k of DOG_KINDS) k.tex = TL.load(k.file, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; });
+const DOG_COATS = ['#ffffff', '#ffffff', '#8a6a52', '#4a3c34', '#2c2624', '#d8c8b0', '#a07050'];
+const PACKS = [], PACK_N = 6; let dogTalkT = -99;
+function dogSpot(rMin, rMax, front) {
+  // every 20 m along every road, the spots in range; up ahead of you first when asked
+  const fx = Math.sin(T.h), fz = Math.cos(T.h), all = [], ahead = [];
+  for (const r of W.roads) {
+    if (r.type === 'K') continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const p = r.pts[i], q = r.pts[i + 1], L = Math.hypot(q.x - p.x, q.z - p.z); if (!L) continue;
+      const ux = (q.x - p.x) / L, uz = (q.z - p.z) / L;
+      for (let t = 0; t < L; t += 20) {
+        const x = p.x + ux * t, z = p.z + uz * t, d = Math.hypot(x - T.x, z - T.z);
+        if (d < rMin || d > rMax || x < W.BOUNDS.x0 || x > W.BOUNDS.x1 || z < W.BOUNDS.z0 || z > W.BOUNDS.z1) continue;
+        const c = { x, z, ux, uz }; all.push(c); if (((x - T.x) * fx + (z - T.z) * fz) / d > 0.8) ahead.push(c);
+      }
+    }
+  }
+  const pool = front && ahead.length ? ahead : all;
+  return pool.length ? pool[Math.floor(Math.random() * pool.length)] : null;
+}
+function makeDog() {
+  const kind = DOG_KINDS[Math.random() < 0.5 ? 0 : 1], sc = 0.85 + Math.random() * 0.35;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: kind.tex, alphaTest: 0.4, color: new THREE.Color(DOG_COATS[Math.floor(Math.random() * DOG_COATS.length)]) }));
+  spr.center.set(0.5, 0.03); spr.visible = false; scene.add(spr);
+  return { spr, kind, sc, x: 0, z: 0, vx: 0, vz: 0, face: 1, ph: Math.random() * 6, dash: 0, delay: 0, near: 0 };
+}
+function homePack(pk, rMin, rMax) {
+  const sp = dogSpot(rMin, rMax, Math.random() < 0.6); if (!sp) return false;
+  const side = Math.random() < 0.5 ? 1 : -1, off = 5 + Math.random() * 4;
+  pk.ux = sp.ux; pk.uz = sp.uz; pk.side = side;
+  pk.hx = sp.x + sp.uz * off * side; pk.hz = sp.z - sp.ux * off * side; pk.road = sp; pk.cool = 2 + Math.random() * 6;
+  for (const d of pk.dogs) { d.x = pk.hx + (Math.random() - .5) * 7; d.z = pk.hz + (Math.random() - .5) * 7; d.vx = d.vz = 0; d.dash = 0; }
+  return true;
+}
+function initDogs() {
+  for (let i = 0; i < PACK_N; i++) {
+    const pk = { dogs: [] }, n = 2 + Math.floor(Math.random() * 4);
+    for (let k = 0; k < n; k++) pk.dogs.push(makeDog());
+    if (homePack(pk, 50, 300)) PACKS.push(pk); else pk.dogs.forEach(d => scene.remove(d.spr));
+  }
+}
+function bark() { if (!S.sound) return; beep(520, .05, 'square', .05); setTimeout(() => beep(430, .07, 'square', .05), 70); }
+function updateDogs(dt) {
+  if (!PACKS.length) initDogs();
+  const fx = Math.sin(T.h), fz = Math.cos(T.h), sp = Math.abs(T.v), top = S.cam === 'top';
+  _camR.setFromMatrixColumn(camera.matrixWorld, 0);
+  for (const pk of PACKS) {
+    const pdx = pk.hx - T.x, pdz = pk.hz - T.z, pd = Math.hypot(pdx, pdz);
+    if (pd > 380) { homePack(pk, 120, 320); continue; }
+    // a pack up ahead of you decides to cross: they break for the far side of the road, one after another
+    pk.cool -= dt;
+    const ahead = (pdx * fx + pdz * fz) / (pd || 1);
+    if (pk.cool <= 0 && sp > 6 && pd > 18 && pd < 70 && ahead > 0.75) {
+      pk.cool = 9 + Math.random() * 10;
+      if (Math.random() < 0.7) {
+        pk.side = -pk.side; const off = 5 + Math.random() * 4;
+        pk.hx = pk.road.x + pk.road.uz * off * pk.side; pk.hz = pk.road.z - pk.road.ux * off * pk.side;
+        pk.dogs.forEach((d, i) => { d.dash = 2.6; d.delay = i * (0.15 + Math.random() * 0.35); });
+        if (pd < 45) bark();
+      }
+    }
+    for (const d of pk.dogs) {
+      d.ph += dt;
+      let tx = pk.hx - d.x, tz = pk.hz - d.z; const tl = Math.hypot(tx, tz) || 1;
+      let want = 0;
+      if (d.delay > 0) d.delay -= dt;
+      else if (d.dash > 0) { d.dash -= dt; want = 9 + d.sc * 2; }
+      else if (tl > 3) want = 1.6 + Math.min(3, tl * 0.15);
+      // wandering about their spot
+      const wob = Math.sin(d.ph * 0.7 + d.sc * 9) * 0.9;
+      let vx = tx / tl * want + (want < 2 ? Math.cos(d.ph * 0.5 + d.sc * 4) * wob : 0), vz = tz / tl * want + (want < 2 ? Math.sin(d.ph * 0.6) * wob : 0);
+      // the truck: they scatter out of its way at the last second
+      const rx = d.x - T.x, rz = d.z - T.z, rd = Math.hypot(rx, rz);
+      if (rd < 10 && sp > 2) {
+        const lat = rx * fz - rz * fx, s = lat >= 0 ? 1 : -1, fwd = rx * fx + rz * fz;
+        if (fwd > -2) { vx = fz * s * 11; vz = -fx * s * 11; d.dash = Math.max(d.dash, 0.4); }
+      }
+      d.near = Math.max(0, d.near - dt);
+      if (rd < 1.9 && sp > 3 && d.near <= 0 && S.mode === 'drive') {
+        d.near = 2.5; T.v *= 0.82; buzz(45, 2); S.kick = Math.max(S.kick, 0.12); bark();
+        const lat = rx * fz - rz * fx, s = lat >= 0 ? 1 : -1; d.x += fz * s * 1.6; d.z -= fx * s * 1.6;
+        if (S.time - dogTalkT > 14) { dogTalkT = S.time; ipo(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'][Math.floor(Math.random() * 4)]); }
+      }
+      const k = Math.min(1, dt * 6); d.vx += (vx - d.vx) * k; d.vz += (vz - d.vz) * k;
+      d.x += d.vx * dt; d.z += d.vz * dt;
+      const v = Math.hypot(d.vx, d.vz);
+      if (v > 0.3) d.face = (d.vx * _camR.x + d.vz * _camR.z) >= 0 ? 1 : -1;
+      const L = Math.hypot(d.x - camera.position.x, d.z - camera.position.z), run = Math.min(1, v / 9);
+      d.spr.visible = !top && L < 220;
+      if (!d.spr.visible) continue;
+      const bob = Math.abs(Math.sin(d.ph * (6 + run * 9))) * (0.02 + run * 0.12);
+      d.spr.position.set(d.x, W.groundY(d.x, d.z) + bob, d.z);
+      d.spr.scale.set(d.kind.w * d.sc * d.face * d.kind.faces, d.kind.h * d.sc, 1);
+      d.spr.material.rotation = Math.sin(d.ph * (6 + run * 9)) * run * 0.07 * d.face;
+    }
+  }
+}
 const hot = window.claude?.hot;
 function snapshot() { return { kdu: S.kdu, deliveries: S.deliveries, jobStep: S.jobStep, x: T.x, z: T.z, h: T.h, cam: S.cam, cond: S.cond, cargo: S.cargo }; }
 let last = performance.now(), frame = 0, edgeT = -99;
@@ -1618,6 +1740,7 @@ function tick(now) {
     checkGateway();
     TRADE.update(dt, frame);
     updateTraffic(dt);
+    updateDogs(dt);
     { const Bd = W.BOUNDS, m = Math.min(T.x - Bd.x0, Bd.x1 - T.x, T.z - Bd.z0, Bd.z1 - T.z); if (m < 25 && S.time - edgeT > 8) { edgeT = S.time; ipo('Dat\'s da edge of Eden Roc. Turn around, brah.'); } }
     S.shake = Math.max(0, S.shake - dt * 24); S.kick = Math.max(0, S.kick - dt * 2.2 - S.kick * dt * 4); S.flash = Math.max(0, S.flash - dt); S.walletPulse = Math.max(0, S.walletPulse - dt);
     if (arrivalBanner.t > 0) arrivalBanner.t -= dt;
@@ -1659,7 +1782,7 @@ function start(data) {
   requestAnimationFrame(t => { last = t; tick(t); });
 }
 $('startBtn').onclick = () => {
-  $('overlay').classList.add('hidden'); S.mode = 'drive'; S.time = 0; audioStart(); camInit = true;
+  $('overlay').classList.add('hidden'); $('mapBtn').hidden = false; placeMapBtn(layout()); S.mode = 'drive'; S.time = 0; audioStart(); camInit = true;
   ipo('Hold dat big GAS pedal fo roll. Thumb on top da wheel, BRAKE an REV next to GAS.');
   showArrival(job.mode, job.text, job.mode === 'JAR RUN' ? '#fbbf24' : job.crew ? CREWK[job.crew].color : '#4ade80', 3, job.crew); beep(440, .12, 'triangle', .06);
   if (isTouch) document.documentElement.requestFullscreen?.().catch(() => { });
@@ -1667,4 +1790,4 @@ $('startBtn').onclick = () => {
 hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 
 // Test hooks
-window.__smuggler = { S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER };
+window.__smuggler = { S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS };
