@@ -2002,7 +2002,7 @@ function start(data) {
 }
 $('startBtn').onclick = () => {
   $('overlay').classList.add('hidden'); $('mapBtn').hidden = false; placeMapBtn(layout()); S.mode = 'drive'; S.time = 0; audioStart(); camInit = true;
-  if (FILM.has('action/intro') && !seenBase.has('intro')) { seenBase.add('intro'); FILM.play('action/intro', 'JUNGLE SMUGGLER', 'EDEN ROC'); }
+  if (FILM.has('action/intro') && !seenBase.has('intro')) { seenBase.add('intro'); FILM.play('action/intro', 'JUNGLE RUNNAHS', 'EDEN ROC'); }
   if (S.chapter === 0 && !S.met.length) setTimeout(() => ipo(STORY[0].intro), 2500);
   nextJob(true); beep(440, .12, 'triangle', .06);
   if (isTouch) document.documentElement.requestFullscreen?.().catch(() => { });

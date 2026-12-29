@@ -2,7 +2,7 @@
 <base href="/dirty-fruit/"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>Jungle Smuggler: Eden Roc</title>
+<title>Jungle Runnahs</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#06100a;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -34,6 +34,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 body.cine #hud,body.cine .side,body.cine #ipo,body.cine #wallet,body.cine #tirePill,body.cine #mapBtn,body.cine #dealBtn,body.cine #feedToast{opacity:0;pointer-events:none;transition:opacity .2s}
 #mapWrap.big{left:2%;right:2%;top:max(8px,env(safe-area-inset-top));height:auto;background:rgba(4,8,4,.86)}
 #mapBtn{position:absolute;z-index:21;border:2px solid #fbbf24;border-radius:16px;background:linear-gradient(180deg,rgba(40,32,8,.92),rgba(8,10,4,.95));color:#fde68a;font:900 16px system-ui;letter-spacing:.04em;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.6);touch-action:none;user-select:none;-webkit-user-select:none}#mapBtn[hidden]{display:none}#mapBtn.on{background:linear-gradient(180deg,#fbbf24,#d97706);color:#1a1406}
+#overlay h1.logo{background:none;-webkit-text-fill-color:initial;line-height:0;margin:0}#overlay h1.logo img{width:min(78vw,420px);height:auto;filter:drop-shadow(0 6px 18px rgba(0,0,0,.85))}
 .hidden{display:none!important}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script>
@@ -53,7 +54,7 @@ body.cine #hud,body.cine .side,body.cine #ipo,body.cine #wallet,body.cine #tireP
 <div id="ipo"><span id="ipoText">Ipo: Hold dat big GAS pedal fo roll. Thumb on top da wheel.</span></div>
 <div id="overlay">
   <div class="city-tag">EDEN ROC · MOUNTAIN VIEW · BIG ISLAND</div>
-  <h1>JUNGLE<br><em>SMUGGLER</em></h1>
+  <h1 class="logo"><img src="art/logo-title.webp" alt="Jungle Runnahs"></h1>
   <p>Real volcano roads from FlashTown down to Mountain View. Buy low, sell high in Kudokens: fruit, Fruity Puppy and Thorny Toad ingredients and jungle junk from the crew and the neighbors. Stash your KDU at FlashTown. Meet the crew a few at a time, starting on your own street.</p>
   <button class="bigbtn" id="startBtn" disabled>TAP TO DRIVE</button>
   <div id="loading">Loading Eden Roc</div>
