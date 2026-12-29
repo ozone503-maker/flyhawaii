@@ -34,18 +34,18 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 body.cine #hud,body.cine .side,body.cine #ipo,body.cine #wallet,body.cine #tirePill,body.cine #mapBtn,body.cine #dealBtn,body.cine #feedToast{opacity:0;pointer-events:none;transition:opacity .2s}
 #mapWrap.big{left:2%;right:2%;top:max(8px,env(safe-area-inset-top));height:auto;background:rgba(4,8,4,.86)}
 #mapBtn{position:absolute;z-index:21;border:2px solid #fbbf24;border-radius:16px;background:linear-gradient(180deg,rgba(40,32,8,.92),rgba(8,10,4,.95));color:#fde68a;font:900 16px system-ui;letter-spacing:.04em;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.6);touch-action:none;user-select:none;-webkit-user-select:none}#mapBtn[hidden]{display:none}#mapBtn.on{background:linear-gradient(180deg,#fbbf24,#d97706);color:#1a1406}
-body.fight #hud,body.fight .side,body.fight #ipo,body.fight #wallet,body.fight #tirePill,body.fight #mapBtn,body.fight #mapWrap,body.fight #dealBtn,body.fight #feedToast{opacity:0;pointer-events:none}
 .hidden{display:none!important}
 </style>
 <script type="importmap">{"imports":{"three":"./lib/three/three.module.min.js","three/addons/":"./lib/three/addons/"}}</script>
 </head><body><div id="wrap">
 <canvas id="world"></canvas>
 <canvas id="dash"></canvas>
-<div id="hud"><div class="pill" id="smooth">SMOOTH 0</div><div class="pill" id="mode">JAR RUN</div><div class="pill" id="cargo">BED EMPTY</div></div>
+<div id="hud"><div class="pill" id="smooth">SMOOTH 0</div><div class="pill" id="mode">PUNAHELE STREET</div><div class="pill" id="cargo">TRUNK EMPTY</div></div>
 <div id="wallet">FLASHTOWN WALLET 0 KDU</div>
 <div id="tirePill">TIRES 4 4 4 4</div>
 <div class="side">
   <button id="sound">SOUND ON</button>
+  <button id="view">VIEW: HOOD</button>
   <canvas id="mini" width="192" height="192" aria-label="Map"></canvas>
   <button id="road">BACK TO ROAD</button>
   <button id="rain">RAIN OFF</button>
@@ -54,10 +54,10 @@ body.fight #hud,body.fight .side,body.fight #ipo,body.fight #wallet,body.fight #
 <div id="overlay">
   <div class="city-tag">EDEN ROC · MOUNTAIN VIEW · BIG ISLAND</div>
   <h1>JUNGLE<br><em>SMUGGLER</em></h1>
-  <p>Eden Roc from the sky, on the real 2021 aerial photos. Your truck and the whole crew drive the real volcano roads from FlashTown down to Mountain View. Run into a crew truck and you get out and fight for your stuff. Buy low, sell high in Kudokens: fruit, Fruity Puppy and Thorny Toad ingredients and jungle junk from the crew and the neighbors. Stash your KDU at FlashTown. Drive smooth or the jars break.</p>
+  <p>Real volcano roads from FlashTown down to Mountain View. Buy low, sell high in Kudokens: fruit, Fruity Puppy and Thorny Toad ingredients and jungle junk from the crew and the neighbors. Stash your KDU at FlashTown. Meet the crew a few at a time, starting on your own street.</p>
   <button class="bigbtn" id="startBtn" disabled>TAP TO DRIVE</button>
   <div id="loading">Loading Eden Roc</div>
-  <p style="font-size:12px;opacity:.88;margin:10px 0 0">Thumb on top of wheel steers. Big GAS, BRAKE and REV pads on the right. Aerial photos: USDA NAIP 2021. Roads © OpenStreetMap contributors.</p>
+  <p style="font-size:12px;opacity:.88;margin:10px 0 0">Thumb on top of wheel steers. Big GAS, BRAKE and REV pads on the right. Roads © OpenStreetMap contributors.</p>
 </div>
 <div id="mapWrap" hidden><canvas id="bigmap"></canvas></div>
 <button id="mapBtn" hidden>MAP</button>

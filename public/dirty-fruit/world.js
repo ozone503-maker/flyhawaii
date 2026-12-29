@@ -57,7 +57,7 @@ E0 = baseElev(0, 0);
 export const ELEV_AT_FLASHTOWN = E0; // meters above sea level
 
 // ---------- roads ----------
-const WIDTH = { P: 8.5, T: 7, R: 6, U: 6, L: 5, K: 3.6 };
+const WIDTH = { P: 8.5, T: 7, R: 6.4, U: 6.4, L: 6, K: 3.6 }; // lanes fit two trucks, just barely
 // Roads are clipped to a box a little bigger than the map, so they run on past the edge.
 const CLIP = { x0: BOUNDS.x0 - 150, x1: BOUNDS.x1 + 150, z0: BOUNDS.z0 - 150, z1: BOUNDS.z1 + 150 };
 const inClip = p => p.x >= CLIP.x0 && p.x <= CLIP.x1 && p.z >= CLIP.z0 && p.z <= CLIP.z1;
@@ -622,8 +622,8 @@ export class Truck {
     let a = 0;
     if (grounded) {
       if (inp.auto) {
-        const vtop = info.type === 'P' || info.type === 'T' ? 48 : onRoad ? (info.paved ? 42 : 36) : 15;
-        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 13 * Math.max(0, 1 - this.v / vtop) ** 0.7;
+        const vtop = info.type === 'P' || info.type === 'T' ? 56 : onRoad ? (info.paved ? 48 : 42) : 16;
+        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 17 * Math.max(0, 1 - this.v / vtop) ** 0.7;
         else if (inp.rev > .03) a = this.v > 0.3 ? -inp.rev * 12 : -inp.rev * 5 * Math.max(0, 1 + this.v / 10);
         if (inp.brake > .03) a += -Math.sign(this.v) * inp.brake * (9 + Math.abs(this.v) * 0.3);
       } else if (inp.gear) {
