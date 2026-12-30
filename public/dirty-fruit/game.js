@@ -934,7 +934,9 @@ const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.6).rotateX(-Math.PI /
 scene.add(blob); scene.add(truck);
 // Drop models/cars/jessie.glb in to replace the jungle truck (about 5.3 m long, nose toward +z).
 let glbTruck = false;
-dropIn('models/cars/jessie.glb', 5.3, o => { glbTruck = true; body.visible = false; wheels.forEach(w => w.pivot.visible = false); truck.add(o); }, true);
+let glbWheels = [];
+dropIn('models/cars/jessie.glb', 5.3, o => { glbTruck = true; body.visible = false; wheels.forEach(w => w.pivot.visible = false); truck.add(o);
+  glbWheels = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'].map(n => o.getObjectByName(n)).filter(Boolean); glbWheels.forEach(w => { w.rotation.order = 'YXZ'; }); }, true);
 // in the chase view you always see the truck from behind, so it's a real photo: a 1983 Jeep J-10 tailgate (art/photo/CREDITS.md)
 const rearMat = new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xe6e2da });
 TL.load('art/photo/truck-rear.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; rearMat.map = t; rearMat.needsUpdate = true; });
@@ -1757,18 +1759,21 @@ function paintModel(o, hex, dark) {
   const col = new THREE.Color(hex); if (dark) col.multiplyScalar(dark);
   o.traverse(m => {
     if (!m.isMesh) return; const list = Array.isArray(m.material) ? m.material : [m.material];
-    const out = list.map(mt => { const c = mt.clone(); if (c.color) { const hsl = {}; c.color.getHSL(hsl); const paint = hsl.l > 0.55 && hsl.s < 0.3 && !(c.transparent && c.opacity < 0.9) && !(c.metalness > 0.85);
-      if (paint) c.color.copy(col); else if (dark) c.color.multiplyScalar(0.6); } return c; });
+    // the body paint is the material named paint; glass, chrome, lights and trim keep their own colors
+    const out = list.map(mt => { const c = mt.clone(); if (c.color) { if (/paint/i.test(c.name || '')) c.color.copy(col); else if (dark && !/light/i.test(c.name || '')) c.color.multiplyScalar(0.6); } return c; });
     m.material = Array.isArray(m.material) ? out : out[0];
   });
 }
 function vehicleFor(car, base, hex, dark) {
-  dropIn('models/vehicles/' + base + '.glb', VEH_LEN[base] || 5, o => { if (car.gone) return; paintModel(o, hex, dark); o.visible = false; scene.add(o); car.mesh = o; }, true);
+  dropIn('models/vehicles/' + base + '.glb', VEH_LEN[base] || 5, o => { if (car.gone) return; paintModel(o, hex, dark); o.visible = false; scene.add(o);
+    car.wheelNodes = ['wheel_FL', 'wheel_FR', 'wheel_RL', 'wheel_RR'].map(n => o.getObjectByName(n)).filter(Boolean); car.meshH = new THREE.Box3().setFromObject(o).max.y; car.mesh = o; }, true);
 }
 function roadPointNear(x, z, rMin, rMax) {
   for (let t = 0; t < 60; t++) {
     const r = W.roads[Math.floor(Math.random() * W.roads.length)]; if (r.type === 'K') continue;
-    const p = r.pts[Math.floor(Math.random() * r.pts.length)], d = Math.hypot(p.x - x, p.z - z);
+    // any spot along the road, not only its corners: Eden Roc's lanes run straight for a long way between corners
+    const i = Math.floor(Math.random() * Math.max(1, r.pts.length - 1)), p0 = r.pts[i], p1 = r.pts[Math.min(i + 1, r.pts.length - 1)], u = Math.random();
+    const p = { x: p0.x + (p1.x - p0.x) * u, z: p0.z + (p1.z - p0.z) * u }, d = Math.hypot(p.x - x, p.z - z);
     if (d >= rMin && d <= rMax && p.x > W.BOUNDS.x0 && p.x < W.BOUNDS.x1 && p.z > W.BOUNDS.z0 && p.z < W.BOUNDS.z1) return p;
   }
   return null;
@@ -1794,7 +1799,11 @@ function placeCar(car, x, z, h) {
   const view = along > 0.62 ? 'rear' : along < -0.62 ? 'front' : 'side', V = CAR_VIEWS[view];
   if (car.view !== view) { car.view = view; car.spr.material.map = V.tex; car.spr.material.needsUpdate = true; }
   const flip = view === 'side' ? (fx * _camR.x + fz * _camR.z > 0 ? 1 : -1) : view === 'front' ? (fx * _camR.x + fz * _camR.z > 0 ? -1 : 1) : 1;
-  if (car.mesh) { car.mesh.position.set(x, y, z); car.mesh.rotation.y = h; car.mesh.visible = true; car.spr.visible = false; if (car.tag) { car.tag.position.set(x, y + 2.6, z); car.tag.visible = L < 170; } return; }
+  if (car.mesh) {
+    const moved = car.lastX === undefined ? 0 : Math.hypot(x - car.lastX, z - car.lastZ); car.lastX = x; car.lastZ = z; car.spin = ((car.spin || 0) + moved / 0.42) % 6.2832;
+    if (car.wheelNodes) for (const w of car.wheelNodes) w.rotation.x = car.spin;
+    car.mesh.position.set(x, y, z); car.mesh.rotation.y = h; car.mesh.visible = true; car.spr.visible = false; if (car.tag) { car.tag.position.set(x, y + (car.meshH || 2.2) + 0.45, z); car.tag.visible = L < 170; } return;
+  }
   car.spr.scale.set(V.w * flip, V.h, 1); car.spr.position.set(x, y, z); if (car.tag) car.tag.position.set(x, y + V.h + 0.4, z);
   car.spr.visible = true; if (car.tag) car.tag.visible = L < 170;
 }
@@ -2409,6 +2418,7 @@ function tick(now) {
   }
   truck.position.set(T.x, T.y, T.z); truck.rotation.set(-T.pitch, T.h, T.roll);
   wheels.forEach((wh, i) => { wh.pivot.position.y = 0.45 + T.wheelY[i] * Math.cos(T.pitch); wh.spin.rotation.x = T.spin; if (i < 2) wh.pivot.rotation.y = -T.steer; });
+  glbWheels.forEach((w, i) => { w.rotation.x = T.spin; if (i < 2) w.rotation.y = -T.steer; });
   wheelMesh.rotation.z = T.steer * 2.2;
   blob.position.set(T.x, W.terrainY(T.x, T.z) + 0.12, T.z); blob.rotation.y = T.h; blob.material.opacity = Math.max(0, 1 - T.air * 2);
   cargoGroup.position.y = (T.vis || 0) > 5 ? Math.random() * 0.03 : 0;
@@ -2453,4 +2463,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { fightHit, fightNearest, cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { sendCar, fightHit, fightNearest, cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };

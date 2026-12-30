@@ -11,3 +11,9 @@ Crew ids: jessie, ryan, ipo, erv, vidu, dirtyblakk, jeff, dia, maxwell, shockbot
 Goons and ghost jackers: `models/goons/goon1.glb` to `goon3.glb` and `models/ghosts/ghost1.glb` to `ghost3.glb`, in Muse's order. They show up once fights and ghost jackers are in.
 
 The six base vehicles (bosses.js VEHICLES) will load from `models/vehicles/<base>.glb` once rival cars drive the roads: pickup, jeep, van, flatbed, atv, armored. Each character's color is in bosses.js CARS.
+
+## Vehicle GLB conventions
+
+- `models/cars/jessie.glb` and the six base vehicles in `models/vehicles/` (`pickup.glb`, `jeep.glb`, `van.glb`, `flatbed.glb`, `atv.glb`, `armored.glb`) are Y-up binary glTF files in real-world meters, wheels resting on `y = 0`, nose facing `+Z`.
+- Each vehicle has four separate wheel nodes (`wheel_FL`, `wheel_FR`, `wheel_RL`, `wheel_RR`) with pivots at the wheel centers so they can spin independently.
+- All six base vehicles use a plain white base material named `paint` for per-character recoloring, with tires, rims, glass, chrome, grille, lights, and interior kept as separate materials.
