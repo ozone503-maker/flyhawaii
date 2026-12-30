@@ -8,7 +8,7 @@ import { initTrade } from './tradeui.js';
 import { dropIn } from './models.js';
 import { buildGraph, route, makeRunner, stepRunner } from './rivals.js';
 import { say } from './data/dialog.js';
-import { ROAD_NUMBERS, seatsFor } from './bosses.js';
+import { ROAD_NUMBERS, seatsFor, CARS as RIDES } from './bosses.js';
 import { initFilm } from './film.js';
 import { CAR, BANTER, DM, THEFT_TALK } from './data/car.js';
 import { SCENES, RUMORS } from './data/story.js';
@@ -1746,7 +1746,24 @@ function makeCarSprite(id) {
   const mat = new THREE.SpriteMaterial({ map: CAR_VIEWS.rear.tex, alphaTest: 0.35, color: new THREE.Color('#ffffff').lerp(new THREE.Color(CREWK[id].color), 0.32) });
   const spr = new THREE.Sprite(mat); spr.center.set(0.5, 0.02); scene.add(spr);
   const tag = nameTag(id, 0.085, true); tag.renderOrder = 5; scene.add(tag);
-  return { spr, tag, view: '' };
+  const out = { spr, tag, view: '' }, ride = RIDES[id] || { base: 'pickup', color: CREWK[id].color };
+  vehicleFor(out, ride.base, ride.color);
+  return out;
+}
+// 3D rides: models/vehicles/<base>.glb (white paint, nose toward +Z), painted in each character's color (bosses.js CARS).
+// Until a file is there, the truck stays the photo stand-in.
+const VEH_LEN = { pickup: 5.3, jeep: 4.3, van: 5.6, flatbed: 6.2, atv: 2.2, armored: 6.6 };
+function paintModel(o, hex, dark) {
+  const col = new THREE.Color(hex); if (dark) col.multiplyScalar(dark);
+  o.traverse(m => {
+    if (!m.isMesh) return; const list = Array.isArray(m.material) ? m.material : [m.material];
+    const out = list.map(mt => { const c = mt.clone(); if (c.color) { const hsl = {}; c.color.getHSL(hsl); const paint = hsl.l > 0.55 && hsl.s < 0.3 && !(c.transparent && c.opacity < 0.9) && !(c.metalness > 0.85);
+      if (paint) c.color.copy(col); else if (dark) c.color.multiplyScalar(0.6); } return c; });
+    m.material = Array.isArray(m.material) ? out : out[0];
+  });
+}
+function vehicleFor(car, base, hex, dark) {
+  dropIn('models/vehicles/' + base + '.glb', VEH_LEN[base] || 5, o => { if (car.gone) return; paintModel(o, hex, dark); o.visible = false; scene.add(o); car.mesh = o; }, true);
 }
 function roadPointNear(x, z, rMin, rMax) {
   for (let t = 0; t < 60; t++) {
@@ -1764,7 +1781,7 @@ function sendCar(car, near) {
   const path = route(G_ROADS, a.x, a.z, b.x, b.z);
   car.run = makeRunner(car.who, path, 16 + Math.random() * 8); car.h = 0; car.wait = 0;
 }
-function addTraffic(id) { const car = { who: id, ...makeCarSprite(id), bump: 0 }; sendCar(car, true); TRAFFIC.push(car); }
+function addTraffic(id) { const car = Object.assign(makeCarSprite(id), { who: id, bump: 0 }); sendCar(car, true); TRAFFIC.push(car); }
 function initTraffic() {
   const ids = W.CREW.map(c => c.id).filter(id => id !== 'jessie' && known(id)).sort(() => Math.random() - 0.5).slice(0, TRAFFIC_N);
   for (const id of ids) addTraffic(id);
@@ -1777,8 +1794,9 @@ function placeCar(car, x, z, h) {
   const view = along > 0.62 ? 'rear' : along < -0.62 ? 'front' : 'side', V = CAR_VIEWS[view];
   if (car.view !== view) { car.view = view; car.spr.material.map = V.tex; car.spr.material.needsUpdate = true; }
   const flip = view === 'side' ? (fx * _camR.x + fz * _camR.z > 0 ? 1 : -1) : view === 'front' ? (fx * _camR.x + fz * _camR.z > 0 ? -1 : 1) : 1;
-  car.spr.scale.set(V.w * flip, V.h, 1); car.spr.position.set(x, y, z); car.tag.position.set(x, y + V.h + 0.4, z);
-  car.spr.visible = true; car.tag.visible = L < 170;
+  if (car.mesh) { car.mesh.position.set(x, y, z); car.mesh.rotation.y = h; car.mesh.visible = true; car.spr.visible = false; if (car.tag) { car.tag.position.set(x, y + 2.6, z); car.tag.visible = L < 170; } return; }
+  car.spr.scale.set(V.w * flip, V.h, 1); car.spr.position.set(x, y, z); if (car.tag) car.tag.position.set(x, y + V.h + 0.4, z);
+  car.spr.visible = true; if (car.tag) car.tag.visible = L < 170;
 }
 function stepCar(car, run, dt) {
   const k = Math.min(run.k, run.path.length - 1), t = run.path[k], th = Math.atan2(t.x - run.x, t.z - run.z);
@@ -1801,7 +1819,7 @@ function updateTraffic(dt) {
   if (!TRAFFIC.length) initTraffic();
   for (const car of TRAFFIC) {
     car.bump = Math.max(0, car.bump - dt);
-    if (!car.run) { sendCar(car, true); car.spr.visible = car.tag.visible = false; continue; }
+    if (!car.run) { sendCar(car, true); car.spr.visible = car.tag.visible = false; if (car.mesh) car.mesh.visible = false; continue; }
     if (car.chase) chaseRoute(car, dt);
     if (car.wait > 0) car.wait -= dt; else stepRunner(car.run, dt);
     if (!car.chase && (car.run.done || Math.hypot(car.run.x - T.x, car.run.z - T.z) > 700)) { sendCar(car, car.run.done ? false : true); if (!car.run || car.run.done) sendCar(car, true); continue; }
@@ -1811,11 +1829,11 @@ function updateTraffic(dt) {
   const live = new Set();
   for (const r of TRADE.racers()) {
     const key = r.who + ':' + (r.path && r.path.length); live.add(key);
-    let car = RACER_CARS[key]; if (!car) car = RACER_CARS[key] = { who: r.who, ...makeCarSprite(r.who), bump: 0, h: 0 };
+    let car = RACER_CARS[key]; if (!car) car = RACER_CARS[key] = Object.assign(makeCarSprite(r.who), { who: r.who, bump: 0, h: 0 });
     car.bump = Math.max(0, car.bump - dt);
     const [x, z] = stepCar(car, r, dt); placeCar(car, x, z, car.h); bumpPlayer(car, x, z);
   }
-  for (const k in RACER_CARS) if (!live.has(k)) { const c = RACER_CARS[k]; scene.remove(c.spr, c.tag); delete RACER_CARS[k]; }
+  for (const k in RACER_CARS) if (!live.has(k)) { const c = RACER_CARS[k]; scene.remove(c.spr, c.tag); if (c.mesh) scene.remove(c.mesh); c.gone = true; delete RACER_CARS[k]; }
 }
 // ---- wild dogs: packs loose all over Eden Roc, trotting the shoulders and darting across in front of you ----
 const DOG_KINDS = [
@@ -2209,8 +2227,8 @@ function initGhosts() {
   for (const def of GHOST_DEFS) {
     const mat = new THREE.SpriteMaterial({ map: CAR_VIEWS.rear.tex, alphaTest: 0.35, color: new THREE.Color(def.color).multiplyScalar(0.42) });
     const spr = new THREE.Sprite(mat); spr.center.set(0.5, 0.02); scene.add(spr);
-    const g = { ...def, who: 'ghost', spr, tag: null, view: '', h: 0, grace: 8 }; g.tag = ghostTag(g);
-    if (placeGhost(g, 450, 900)) GHOSTS.push(g); else scene.remove(spr, g.tag);
+    const g = { ...def, who: 'ghost', spr, tag: null, view: '', h: 0, grace: 8 }; g.tag = ghostTag(g); vehicleFor(g, 'pickup', def.color, 0.42);
+    if (placeGhost(g, 450, 900)) GHOSTS.push(g); else { scene.remove(spr, g.tag); g.gone = true; if (g.mesh) scene.remove(g.mesh); }
   }
 }
 function ghostTarget(g, hunting) {
