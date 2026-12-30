@@ -126,20 +126,22 @@ export function initTrade(ctx) {
         <h3>EVERY CARD</h3><div class="grid">${TR.ITEMS.map(i => card(i.id, { price: TR.streetPrice(i.id, now), prev: TR.streetPrice(i.id, now - 20) })).join('')}</div>`;
     } else {
       const s = SPOT[open];
+      const locked = i => stolenLock(s, now) && TR.isStolen(i);
       const sells = s.sells.map(i => card(i, { hot: s.special && s.special[i] && s.special[i].until > now ? 'SPECIAL' : '', price: TR.askPrice(s, i, now), prev: TR.askPrice(s, i, now - 20), qty: TR.qtyTxt(i, s.stock[i]).replace('× ', '') + ' in stock',
-        acts: `<button data-a="buy" data-i="${i}" ${s.stock[i] > 0 ? '' : 'disabled'}>BUY 1</button>` })).join('');
+        acts: locked(i) ? `<button disabled>WIN IT FIRST</button>` : `<button data-a="buy" data-i="${i}" ${s.stock[i] > 0 ? '' : 'disabled'}>BUY ${TR.isStolen(i) && !TR.growsOwn(s) ? 'BACK' : '1'}</button>` })).join('');
       const hotS = i => s.special && s.special[i] && s.special[i].until > now ? 'SPECIAL' : '', hotW = i => s.want && s.want[i] && s.want[i].until > now ? 'WANTED' : '';
       const buys = TR.buysNow(s, now).map(i => card(i, { hot: hotW(i), price: TR.bidPrice(s, i, now), prev: TR.bidPrice(s, i, now - 20), qty: 'you have ' + TR.qtyTxt(i, S.trunk[i] || 0).replace('× ', ''),
         acts: `<button class="sell" data-a="sell" data-i="${i}" ${S.trunk[i] ? '' : 'disabled'}>SELL 1</button><button class="sell" data-a="sellall" data-i="${i}" ${S.trunk[i] ? '' : 'disabled'}>ALL</button>` })).join('');
       box.innerHTML = `<div class="top">${face(s)}<div class="who"><b>${s.name}</b><span>${s.op}</span></div><button class="x" data-a="close">CLOSE</button></div>
         ${said ? `<div class="said">"${said}"</div>` : ''}${moneyRow()}<div id="tradeMsg">${msg}</div>
-        ${s.kind === 'crew' && s.who && s.who !== 'jessie' && ctx.riders ? (() => { const on = S.riders.includes(s.who), full = S.riders.length >= ctx.seats(); return `<h3>RIDE WITH YOU · ${S.riders.length + 1} IN YOUR TRUCK, ${ctx.seats() + 1} SEATS</h3><div class="stash"><button data-a="ride" ${!on && full ? 'disabled' : ''}>${on ? 'DROP ' + s.name.toUpperCase() + ' OFF' : 'HIRE · 20 KDU + 5 A MINUTE'}</button></div>`; })() : ''}
+        ${s.kind === 'crew' && s.who && s.who !== 'jessie' && ctx.riders ? (() => { const on = S.riders.includes(s.who), full = S.riders.length >= ctx.seats(); return `<h3>RIDE WITH YOU · ${S.riders.length + 1} IN YOUR TRUCK, ${ctx.seats() + 1} SEATS</h3><div class="stash"><button data-a="ride" ${!on && (full || mad(s.who)) ? 'disabled' : ''}>${on ? 'DROP ' + s.name.toUpperCase() + ' OFF' : mad(s.who) ? 'MAD AT YOU, WON\'T RIDE' : 'HIRE · ' + fee(s.who).fee + ' KDU + ' + fee(s.who).wage + ' A MINUTE'}</button></div>`; })() : ''}
         ${s.link ? `<h3>NEXT DOOR</h3><div class="stash"><button data-a="link">${s.link.label}</button></div>` : ''}
         ${s.fortune ? `<h3>FORTUNE</h3><div class="stash"><button data-a="fortune">READ MY CARDS 10 KDU</button></div>${fortuneText ? `<div class="empty" style="color:#e9d5ff;font-size:13px;line-height:1.35">${fortuneText}</div>` : ''}` : ''}
         ${s.paint ? `<h3>PAINT SHOP · 40 KDU</h3><div class="stash">${PAINTS.map(([n, c]) => `<button data-a="paint" data-c="${c}" style="background:${c};color:#111;border-color:#fff">${n}</button>`).join('')}</div>` : ''}
         ${s.garage ? `<h3>TIRES · ${S.trunk.tires ? 'you have ' + S.trunk.tires + ' in the trunk' : TR.askPrice(s, 'tires', now) + ' KDU a tire'}</h3><div class="stash">${S.tyres.map((h, k) => `<button data-a="tire" data-k="${k}" ${h >= 99 ? 'disabled' : ''}>${TIRE_N[k]} ${tireHearts(h)}<br>NEW TIRE</button>`).join('')}</div>
         <h3>BODY WORK · CAR ${carHearts()}</h3><div class="stash"><button data-a="body" ${S.car >= 99 ? 'disabled' : ''}>FIX THE TRUCK ${bodyCost()} KDU</button></div>` : ''}
         ${s.stash ? `<h3>SAFE HOUSE STASH</h3><div class="stash"><button data-a="stash">STASH ALL</button><button data-a="take" data-n="50">TAKE 50</button><button data-a="take" data-n="200">TAKE 200</button></div>` : ''}
+        ${stolenLock(s, now) ? challengeHtml(s) : stolenHere(s) && s.markup > now ? '<h3>STOLEN FRUITY PUPPY STOCK</h3><div class="empty">Bad roll. They want half again for it.</div>' : ''}
         <h3>FOR SALE</h3><div class="grid">${sells || '<div class="empty">Nothing for sale here.</div>'}</div>
         <h3>WANTS TO BUY</h3><div class="grid">${buys || '<div class="empty">Not buying today.</div>'}</div>`;
     }
@@ -149,11 +151,16 @@ export function initTrade(ctx) {
     const a = b.dataset.a, i = b.dataset.i, s = SPOT[open]; msg = '';
     if (a === 'close') return close();
     if (a === 'go') { const p = POSTS[+b.dataset.k]; target = SPOT[p.spot]; ipo(`${target.name.replace("'s place", "'s")} stay on your map now. Go get um before da post pau.`); close(); return; }
-    if (a === 'buy') { const r = TR.buy(S, s, i, t()); if (r) msg = r; else { ev('deal', { who: s.who, item: i }); beep(880, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'buy', rnd); for (const p of POSTS) if (p.kind === 'special' && p.spot === s.id && p.item === i && !p.taken) { if (p.racers && p.racers.length) ev('race-win', { who: p.racers[0].who, item: i }); p.taken = 'you'; p.racers = []; } } }
-    if (a === 'sell') { const pr = TR.bidPrice(s, i, t()), r = TR.sell(S, s, i, t()); if (r) msg = r; else { ev('deal', { who: s.who, item: i }); beep(1320, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'sell', rnd); if (pr >= 60) ev('big-deal', { who: s.who, item: i, kdu: pr }); } }
-    if (a === 'sellall') { let k = 0; while (S.trunk[i] > 0 && !TR.sell(S, s, i, t())) k++; if (k) { ev('deal', { who: s.who, item: i }); beep(1320, .1, 'triangle', .06); said = say(s.who || 'neighbor', 'sell', rnd); } }
+    if (a === 'buy') { const r = TR.buy(S, s, i, t()); if (r) msg = r; else { ev('deal', { who: s.who, item: i }); if (TR.isStolen(i) && !TR.growsOwn(s)) ev('buyback', { item: i }); beep(880, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'buy', rnd); for (const p of POSTS) if (p.kind === 'special' && p.spot === s.id && p.item === i && !p.taken) { if (p.racers && p.racers.length) ev('race-win', { who: p.racers[0].who, item: i }); p.taken = 'you'; p.racers = []; } } }
+    if (a === 'sell') { const pr = TR.bidPrice(s, i, t()), r = TR.sell(S, s, i, t()); if (r) msg = r; else { if (s.who === 'ipo' && TR.isStolen(i)) ev('home', { item: i, n: 1 }); ev('deal', { who: s.who, item: i }); beep(1320, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'sell', rnd); if (pr >= 60) ev('big-deal', { who: s.who, item: i, kdu: pr }); } }
+    if (a === 'sellall') { let k = 0; while (S.trunk[i] > 0 && !TR.sell(S, s, i, t())) k++; if (k) { if (s.who === 'ipo' && TR.isStolen(i)) ev('home', { item: i, n: k }); ev('deal', { who: s.who, item: i }); beep(1320, .1, 'triangle', .06); said = say(s.who || 'neighbor', 'sell', rnd); } }
     if (a === 'link') { window.open(s.link.url, '_blank'); return; }
-    if (a === 'ride') { const k = S.riders.indexOf(s.who); if (k >= 0) { S.riders.splice(k, 1); ipo(`${s.name} hop out. Shoots.`); } else if (S.riders.length >= ctx.seats()) msg = 'Truck stay full'; else if (S.kdu < 20) msg = 'Not enough KDU on you'; else { S.kdu -= 20; S.riders.push(s.who); ipo(`${s.name} jump in da back fo 20 KDU, an 5 a minute after dat. If get beef, dey get your back.`); } ev('ride', { who: s.who }); }
+    if (a === 'chfight') { const sp = s; close(); ctx.challengeFight && ctx.challengeFight(sp, won => { if (won) { sp.cleared = t() + 240; ipo(`${sp.name.replace("'s place", '')} wipe da blood off an say, okay, you can buy um back.`); } }); return; }
+    if (a === 'chroll') { const r = 1 + Math.floor(rnd() * 20), tot = r + S.riders.length, ok = tot >= 11; s.cleared = t() + 240; if (!ok) s.markup = t() + 240;
+      ctx.dm && ctx.dm(`You roll ${r}${S.riders.length ? ' +' + S.riders.length + ' for your crew' : ''}. ${ok ? 'They believe you. Fair price.' : 'They smell how bad you need it. Half again on the stolen stock.'}`); ev('chroll', { ok }); }
+    if (a === 'chgive') { const w = TR.wantFor(s, s.visit || 0); if (S.trunk[w]) { S.trunk[w]--; if (!S.trunk[w]) delete S.trunk[w]; s.cleared = t() + 240; ipo(`Dey take da ${TR.ITEM[w].name.toLowerCase()} an pull da Fruity Puppy stuff out from undah da tarp.`); } else msg = 'None in your trunk'; }
+    if (a === 'chpay') { if (S.kdu < 30) msg = 'Not enough KDU on you'; else { S.kdu -= 30; s.cleared = t() + 240; ipo('30 KDU fo look da odda way. Now you can buy um back.'); } }
+    if (a === 'ride') { const k = S.riders.indexOf(s.who); if (k >= 0) { S.riders.splice(k, 1); ipo(`${s.name} hop out. Shoots.`); } else if (S.riders.length >= ctx.seats()) msg = 'Truck stay full'; else if (mad(s.who)) msg = 'They\'re mad at you'; else if (S.kdu < fee(s.who).fee) msg = 'Not enough KDU on you'; else { const p = fee(s.who); S.kdu -= p.fee; S.riders.push(s.who); ctx.moodAdd && ctx.moodAdd(s.who, 1); ipo(`${s.name} jump in da back fo ${p.fee} KDU, an ${p.wage} a minute after dat. If get beef, dey get your back.`); } ev('ride', { who: s.who }); }
     if (a === 'fortune') { if (S.kdu < 10) msg = 'Not enough KDU on you'; else { S.kdu -= 10; fortuneText = TR.fortune(SPOTS, S, t(), rnd).join('<br>'); ipo('Dia shuffle da cards an look at you funny.'); } }
     if (a === 'paint') { if (S.kdu < 40) msg = 'Not enough KDU on you'; else { S.kdu -= 40; S.paint = b.dataset.c; setPaint && setPaint(S.paint); ipo('Vidu wen paint da truck. Looking sharp, brah.'); } }
     if (a === 'tire') { const k = +b.dataset.k;
@@ -164,6 +171,7 @@ export function initTrade(ctx) {
     if (a === 'take') { const n = Math.min(+b.dataset.n, S.stash); S.stash -= n; S.kdu += n; }
     S.walletPulse = .3; persist(); render();
   });
+  const fee = id => ctx.price ? ctx.price(id) : { fee: 20, wage: 5 }, mad = id => ctx.standing && ctx.standing(id) === 'mad';
   const PAINTS = [['RUST', '#ffffff'], ['RED', '#e0605a'], ['OHIA', '#7fbf6a'], ['SKY', '#7fb6e8'], ['GOLD', '#f2cf63'], ['PINK', '#f49ac8'], ['BLACK', '#5a5a5a']];
   let fortuneText = '', said = '';
   const TIRE_N = ['FRONT L', 'FRONT R', 'BACK L', 'BACK R'];
@@ -171,7 +179,19 @@ export function initTrade(ctx) {
   const carHearts = () => { let o = ''; for (let k = 0; k < 5; k++) o += S.car > k * 20 ? '❤️' : '🤍'; return o; };
   function bodyCost() { return Math.max(0, Math.ceil((100 - S.car) * 0.8)); }
   function persist() { S.spotStock = Object.fromEntries(SPOTS.map(s => [s.id, s.stock])); save(); }
-  function show(id) { open = id; msg = ''; fortuneText = ''; said = SPOT[id] ? say(SPOT[id].who || 'neighbor', 'hi', rnd) : ''; sheet.hidden = false; render(); }
+  function show(id) { open = id; msg = ''; fortuneText = ''; const sp = SPOT[id]; if (sp && !(sp.cleared > t())) sp.visit = (sp.visit || 0) + 1;
+    said = sp ? (stolenLock(sp, t()) && say(sp.who || 'neighbor', 'stolen', rnd)) || say(sp.who || 'neighbor', 'hi', rnd) : ''; sheet.hidden = false; render(); }
+  // stolen Fruity Puppy stock turned up here: they want something before they sell it back
+  function stolenHere(s) { return !TR.growsOwn(s) && s.sells.some(i => TR.isStolen(i) && s.stock[i] > 0); }
+  function stolenLock(s, now) { return stolenHere(s) && !(s.cleared > now); }
+  function challengeHtml(s) {
+    const k = TR.challengeFor(s, s.visit || 0), who = s.name.replace("'s place", ''), dare = say(s.who || 'neighbor', 'dare', rnd);
+    const head = '<h3>STOLEN FRUITY PUPPY STOCK · THEY WANT SOMETHING FIRST</h3>';
+    if (k === 'fight') return head + `<div class="empty">${dare ? '"' + dare + '" ' : ''}Beat ${who}'s crew and they sell it back.</div><div class="stash"><button data-a="chfight">FIGHT FOR IT</button><button data-a="chpay">PAY THEM OFF 30 KDU</button></div>`;
+    if (k === 'roll') return head + `<div class="empty">${who} doesn't believe it's yours. The DM rolls a d20, plus 1 for every rider. Hit 11 for a fair price. Miss and they charge half again.</div><div class="stash"><button data-a="chroll">ROLL FOR IT</button><button data-a="chpay">PAY THEM OFF 30 KDU</button></div>`;
+    const w = TR.wantFor(s, s.visit || 0), it = TR.ITEM[w];
+    return head + `<div class="empty">${who} wants ${it.icon} ${it.name.toLowerCase()} before they talk. You have ${S.trunk[w] || 0}.</div><div class="stash"><button data-a="chgive" ${S.trunk[w] ? '' : 'disabled'}>HAND OVER 1</button><button data-a="chpay">PAY THEM OFF 30 KDU</button></div>`;
+  }
   function close() { open = null; sheet.hidden = true; }
   deal.onclick = e => { e.stopPropagation(); if (!near) return; const n = near; if (ctx.beforeShow) ctx.beforeShow(n, () => show(n.id)); else show(n.id); };
   tb.onclick = e => { e.stopPropagation(); open === 'trunk' ? close() : show('trunk'); };

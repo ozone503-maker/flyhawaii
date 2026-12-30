@@ -219,6 +219,33 @@ export const CAR = {
   rich: { ride: ['Oh, this is a vibe.'], idle: ['This all reminds me of the coast back home.', 'Botanicals everywhere out here.', 'Luxury is a fresh guava.'], deal: ['Gorgeous.'], pay: ['Thank you, darling.'] }
 };
 
+// talk in the truck about the break-in, mixed in with the idle talk
+export const THEFT_TALK = {
+  jessie: ['Who has a key to Ipo\'s kitchen? Think.', 'Every pound we get back is a batch Ipo can make.', 'Somebody in Eden Roc is laughing at us right now.'],
+  ipo: ['They took the ice cream beans. Who takes ice cream beans?', 'I left the spare key under the pot. Everybody knows that. That\'s the problem.', 'I keep thinking about who knew I was out that night.', 'When we find them, I just want to ask why.'],
+  erv: ['Hmph. Whoever did it knew what was worth taking.', 'Not me. Before you ask.', 'Thief had taste. I\'ll give them that.'],
+  ryan: ['They didn\'t take my trees. Just what Ipo already picked. That\'s planning.', 'Somebody\'s been watching our street.'],
+  monkey: ['If I see the thief I\'ll race them! And win!', 'Ooh ooh, maybe it was a ghost truck!'],
+  jeff: ['Somebody offered me Ipo\'s spearmint for tinctures. Wouldn\'t give a name.', 'Whoever did it knows the neighborhood too well.'],
+  shockbot: ['Scanning for thief. Result: everyone is a suspect.', 'Fingerprint database: not installed.'],
+  vidu: ['If the thief painted their truck, I\'d know about it.'],
+  dia: ['I know more than I\'m saying. You\'re not ready.', 'The card keeps coming up. Same one every time.'],
+  dirtyblakk: ['Whoever did it isn\'t from outside. Trust me.'],
+  buffbro: ['Bro, who steals from a puppy, bro?'],
+  tank: ['Thief moved at night. Professional or lucky.'],
+  maxwell: ['A thief with good timing. Suspicious.'],
+  mantis: ['Your thief is careful. We respect careful. Click.'],
+  pilot: ['I was flying that night. I saw a truck. That\'s all I\'ll say in front of everyone.'],
+  fonk: ['Hot goods, man. Hot goods all over town.'],
+  jay: ['If I fixed the thief\'s truck, I don\'t know it was the thief\'s truck.'],
+  nonna: ['Stealing from a young girl\'s kitchen. In my day they would be ashamed.'],
+  dinny: ['I may have bought some. I may know more. It\'ll cost you.'],
+  dave: ['Ho, whoever wen do um, small kid time I woulda lickin dem.'],
+  skippy: ['Nobody on dis road can keep one secret fo long.'],
+  gavin: ['How bout wow, a whole kitchen.'],
+  rich: ['Stealing botanicals. That\'s just rude, darling.']
+};
+
 // riders talking to each other
 export const BANTER = [
   ['ipo', 'erv', ['Ipo: Fresh is the whole point.', 'Erv: Hmph. Gimmick.', 'Ipo: Says the toad who buys my lilikoi.']],

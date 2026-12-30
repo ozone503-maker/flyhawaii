@@ -311,3 +311,42 @@ export function say(who, moment, rnd = Math.random) {
   recent.push(line); if (recent.length > 40) recent.shift();
   return line;
 }
+
+// ---------- the stolen Fruity Puppy stock ----------
+// stolen: what they say when you pull up and they're sitting on Ipo's stock. dare: what they say before the challenge.
+const THEFT = {
+  local: {
+    stolen: ['Yeah, I get some of dat Fruity Puppy stuff. No ask me who wen sell um.', 'Somebody wen drop um off early morning. I neva see who.', 'I neva steal nothing, brah. I jus bought um.', 'You looking fo Ipo\'s stuff? Maybe I get. Maybe.', 'Everybody get some. Nobody talking.'],
+    dare: ['You like um back? Show me you serious.', 'Nothing free on dis road.', 'Prove um, den we talk.', 'Not so easy, brah.']
+  },
+  pidgin: {
+    stolen: ['Ho, you heard about Ipo\'s kitchen? Terrible. Anyway, I get some fo sale.', 'Somebody wen come by wit one truck. Cheap kine. I couldn\'t say no.', 'I not saying who. Dey said no say.'],
+    dare: ['Eh, you gotta earn um.', 'First we go see what you made of.']
+  },
+  oregon: {
+    stolen: ['Okay so, I might have some of Ipo\'s stuff. I didn\'t know it was stolen. Mostly.', 'Somebody sold me a case at the swap. Very chill person. Didn\'t catch the name.'],
+    dare: ['I mean, I paid for it. You gotta do something for me first.']
+  },
+  ipo: { stolen: ['That\'s mine. You know that\'s mine.'], dare: ['Give it back!'] },
+  erv: {
+    stolen: ['Hmph. Somebody sold me Ipo\'s aloe. I knew it was hers. I bought it anyway.', 'Don\'t look at me. I make my own.'],
+    dare: ['Hmph. You want it, prove it.']
+  },
+  dinny: {
+    stolen: ['Stolen? Such an ugly word. I acquired inventory.', 'I buy anything. I don\'t ask where it came from. That\'s the business.'],
+    dare: ['Everything has a price, my friend. Including the truth.']
+  },
+  nonna: {
+    stolen: ['Somebody brought me Ipo\'s coconut oil. I thought it was a gift. Mamma mia.', 'I don\'t know who. They wore a hat.'],
+    dare: ['You want it back? First you help Nonna.']
+  },
+  fonk: { stolen: ['Heh. I bought some hot coconut oil. Hot like stolen hot.'], dare: ['Heh heh. Earn it.'] },
+  robot: { stolen: ['Inventory includes items flagged: Fruity Puppy. Source: unknown.', 'Seller identity: redacted.'], dare: ['Challenge protocol initiated.'] },
+  buff: { stolen: ['Bro, somebody sold me Ipo\'s butters for my protein shakes, bro. My bad, bro.'], dare: ['Earn it, bro. No shortcuts.'] },
+  alien: { stolen: ['The stolen fruit came to us. We did not ask. Click.'], dare: ['Show us you are worthy, earth driver.'] },
+  dia: { stolen: ['I know who sold it to me. I also know you\'re not ready to hear it.', 'The cards say someone close to Ipo.'], dare: ['Nothing comes back without a price.'] },
+  monkey: { stolen: ['Ooh ooh, I got Ipo\'s ice cream beans! Somebody said they were a prize!'], dare: ['Race you for it! Or fight. Or something!'] },
+  plain: { stolen: ['Somebody came by selling it cheap. Didn\'t catch a name.', 'I figured it was a deal. Turns out it was Ipo\'s.'], dare: ['Fair is fair. You do something for me first.'] },
+  goon: { stolen: ['Boss says nobody gets it for free.'], dare: ['Go through me.'] }
+};
+for (const v in THEFT) for (const m in THEFT[v]) { LINES[v] = LINES[v] || {}; LINES[v][m] = (LINES[v][m] || []).concat(THEFT[v][m]); }

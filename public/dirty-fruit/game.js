@@ -10,8 +10,9 @@ import { buildGraph, route, makeRunner, stepRunner } from './rivals.js';
 import { say } from './data/dialog.js';
 import { ROAD_NUMBERS, seatsFor } from './bosses.js';
 import { initFilm } from './film.js';
-import { CAR, BANTER, DM } from './data/car.js';
-import { trunkCount, makeNews, ITEM } from './trade.js';
+import { CAR, BANTER, DM, THEFT_TALK } from './data/car.js';
+import { SCENES, RUMORS } from './data/story.js';
+import { trunkCount, makeNews, ITEM, isStolen, growsOwn } from './trade.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -973,14 +974,15 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const GEAR_TOP = W.GEAR_TOP, MPH_PER_UNIT = 52;
-const _cw = document.createElement('style'); _cw.textContent = `#crewWin{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 112px);z-index:3;background:rgba(8,12,8,.78);border:1px solid rgba(251,191,36,.55);border-radius:12px;padding:5px 7px;display:flex;flex-direction:column;gap:3px;pointer-events:none;max-width:118px}#crewWin b{font:900 9px system-ui;letter-spacing:.12em;color:#fde68a}#crewWin span{display:flex;align-items:center;gap:6px;border-left:3px solid;padding-left:4px;border-radius:4px;transition:background .2s}#crewWin span.talk{background:rgba(253,230,138,.25)}#crewWin i{width:24px;height:24px;border-radius:50%;background:center 15%/cover no-repeat;flex:none;font:900 13px system-ui;color:#10170f;display:flex;align-items:center;justify-content:center;font-style:normal}#crewWin em{font:800 11px system-ui;color:#fff;font-style:normal}#crewWin small{font:800 8px system-ui;color:#a8a28f}body.cine #crewWin,body.fight #crewWin{opacity:0}`; document.head.appendChild(_cw);
+const _cw = document.createElement('style'); _cw.textContent = `#crewWin{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 112px);z-index:3;background:rgba(8,12,8,.78);border:1px solid rgba(251,191,36,.55);border-radius:12px;padding:5px 7px;display:flex;flex-direction:column;gap:3px;pointer-events:auto;cursor:pointer;max-width:118px}#crewWin b{font:900 9px system-ui;letter-spacing:.12em;color:#fde68a}#crewWin span{display:flex;align-items:center;gap:6px;border-left:3px solid;padding-left:4px;border-radius:4px;transition:background .2s}#crewWin span.talk{background:rgba(253,230,138,.25)}#crewWin i{width:24px;height:24px;border-radius:50%;background:center 15%/cover no-repeat;flex:none;font:900 13px system-ui;color:#10170f;display:flex;align-items:center;justify-content:center;font-style:normal}#crewWin em{font:800 11px system-ui;color:#fff;font-style:normal}#crewWin small{font:800 8px system-ui;color:#a8a28f}#crewWin b.back{margin-top:3px;color:#f9a8d4;line-height:1.3}#crewWin u{display:block;height:4px;border-radius:2px;background:#f472b6;text-decoration:none;min-width:2px}body.cine #crewWin,body.fight #crewWin{opacity:0}`; document.head.appendChild(_cw);
 const TRIM = ['#d4232a', '#fbbf24', '#4ade80']; // lehua red, gold, fern green
 
 const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, kick: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
 const P = { steer: 0, targetSteer: 0, wheel: 0, gear: 1, rpm: .18, gas: 0, gasTarget: 0, brake: 0, brakeTarget: 0, rev: 0, revTarget: 0 };
-try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; S.riders = (sv.riders || []).slice(0, 2); S.chapter = sv.chapter || 0; S.met = sv.met || []; S.deals = sv.deals || 0; S.dealsAt = sv.dealsAt || 0; } catch (e) { S.kdu = 150; }
+try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; S.riders = (sv.riders || []).slice(0, 2); S.chapter = sv.chapter || 0; S.met = sv.met || []; S.deals = sv.deals || 0; S.dealsAt = sv.dealsAt || 0; S.recovered = sv.recovered || 0; S.recAt = sv.recAt || 0; S.backBought = sv.backBought || 0; S.clues = sv.clues || []; S.path = sv.path || {}; S.mood = sv.mood || {}; S.free = sv.free || null; S.seen = sv.seen || []; } catch (e) { S.kdu = 150; }
+S.recovered = S.recovered || 0; S.recAt = S.recAt || 0; S.backBought = S.backBought || 0; S.clues = S.clues || []; S.path = S.path || {}; S.mood = S.mood || {}; S.seen = S.seen || [];
 S.chapter = S.chapter || 0; S.met = S.met || []; S.riders = S.riders || []; S.deals = S.deals || 0; S.dealsAt = S.dealsAt || 0;
-function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), riders: S.riders, chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt })); } catch (e) { } }
+function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), riders: S.riders, chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt, recovered: S.recovered, recAt: S.recAt, backBought: S.backBought, clues: S.clues, path: S.path, mood: S.mood, free: S.free, seen: S.seen })); } catch (e) { } }
 let floaters = [], cleanT = 0, shiftPromptT = 0, shiftCooldown = 0, arrivalBanner = { text: '', sub: '', color: '#4ade80', t: 0 };
 const GFX = { drops: Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), r: rnd(2, 6), v: rnd(.02, .08) })) };
 
@@ -1043,13 +1045,15 @@ function react(moment, chance = 1) {
 }
 function crewWin() {
   let el = $('crewWin'); if (el) return el;
-  el = document.createElement('div'); el.id = 'crewWin'; $('wrap').appendChild(el); return el;
+  el = document.createElement('div'); el.id = 'crewWin'; $('wrap').appendChild(el);
+  el.addEventListener('pointerdown', e => { e.stopPropagation(); }); el.addEventListener('click', e => { e.stopPropagation(); openDir(); }); return el;
 }
 function drawCrewWin() {
   const el = crewWin(), ids = ['jessie', ...S.riders];
   el.innerHTML = `<b>IN THE TRUCK ${ids.length}/3</b>` + ids.map(id => { const c = CREWK[id], im = crewImg[id], ok = im && im.complete && im.naturalWidth;
     return `<span class="${id === talkingId ? 'talk' : ''}" style="border-color:${c.color}">${ok ? `<i style="background-image:url(${im.src});background-color:${c.color}"></i>` : `<i style="background-color:${c.color}">${c.name[0]}</i>`}<em>${c.name}</em></span>`; }).join('')
-    + (ids.length < 3 ? '<small>HIRE AT A CREW DRIVEWAY</small>' : '');
+    + '<small>TAP FOR CREW LIST</small>'
+    + `<b class="back">STOLEN STOCK BACK<br>${S.recovered}/${STOLEN_LB} LB${S.backBought ? ' · ' + S.backBought + ' IN TRUNK' : ''}</b><u style="width:${Math.min(100, Math.round(100 * S.recovered / STOLEN_LB))}%"></u>`;
 }
 function updateCarTalk(dt) {
   if (talkingT > 0) { talkingT -= dt; if (talkingT <= 0) { talkingId = null; drawCrewWin(); } }
@@ -1059,6 +1063,7 @@ function updateCarTalk(dt) {
   const inTruck = new Set(['jessie', ...S.riders]);
   const pairs = BANTER.filter(([a, b]) => inTruck.has(a) && inTruck.has(b) && (a !== 'jessie' || b !== 'jessie'));
   if (pairs.length && Math.random() < 0.45) { const [pa, pb, lines] = pickL(pairs); punch('banter-' + pa + '-' + pb, { sub: (CREWK[pa]?.name + ' AND ' + CREWK[pb]?.name).toUpperCase() }); banterQ = lines.map((line, i) => ({ line, t: i ? 2.8 : 0 })); return; }
+  if (Math.random() < 0.4) { const ids = ['jessie', ...S.riders].filter(id => THEFT_TALK[id]), id = S.riders.length ? pickL(ids.filter(i => i !== 'jessie')) : 'jessie'; if (id && THEFT_TALK[id]) { talk(id, pickL(THEFT_TALK[id])); return; } }
   react('idle');
 }
 
@@ -1085,18 +1090,27 @@ const STANDS = W.LANDMARKS.filter(l => l.kind === 'stand'), SAFES = W.LANDMARKS.
 let job = null;
 // ---- the story: a loose run through Eden Roc, meeting the crew a few at a time ----
 // Each chapter brings in a few crew. Pull up and deal with each new one, then make a few deals anywhere and the next ones show up.
+// The story: somebody cleaned out Ipo's kitchen overnight and sold every Fruity Puppy ingredient all over Eden Roc.
+// Nobody will say who. They will sell you your own fruit back, with a challenge first, while the jackers try to take it again.
+// Each chapter: meet its crew, then buy back `back` lb of stolen stock and bring it home to Ipo. The thief stays a mystery.
 const STORY = [
-  { title: 'PUNAHELE STREET', crew: ['ipo', 'ryan', 'erv'], deals: 3,
-    intro: 'Your street first. Ipo makes Fruity Puppy next door, Ryan grows ice cream beans at Rooster Island across the road, and Erv makes Thorny Toad and always needs ingredients.' },
-  { title: 'UP THE LADDER', crew: ['monkey', 'jeff', 'shockbot', 'vidu'], deals: 4,
-    intro: 'Word gets around. Monkey Jockey on 18, Jeff and his tinctures on 19, ShockBot selling tires on the corner of 16, and Vidu painting cars on 3.' },
-  { title: 'WHO YOU CAN TRUST', crew: ['dia', 'dirtyblakk', 'buffbro', 'tank', 'maxwell'], deals: 4,
-    intro: 'Dia tells fortunes and who is secretly against you. Dirty Blakk sells cannabis, Buff Bro sells tires on 5, and Tank and Maxwell are out there too.' },
-  { title: 'THE FAR ROADS', crew: ['mantis', 'pilot', 'fonk', 'jay', '4waze', 'nonna'], deals: 5,
-    intro: 'Mantis and his ships out on 26, the Mystery Drone Pilot, Fonk and his Lava Guava Bomb Balm, Jay fixes cars, 4Waze fixes motorcycles, and Spaghetti Nonna.' },
-  { title: 'DOWN THE HILL', crew: ['dinny', 'dave', 'skippy', 'gavin', 'rich'], deals: 5,
-    intro: 'Dinny sells power stuff, Dave and Skippy, Gavin and Rich. That is everybody in Eden Roc.' },
+  { title: 'THE BREAK-IN', crew: ['ipo', 'ryan', 'erv'], back: 6,
+    intro: 'Somebody cleaned out Ipo\'s kitchen last night. Every Fruity Puppy ingredient, gone, and already sold all over Eden Roc. Start on your street with Ipo, Ryan and Erv.',
+    clue: 'Ipo found the kitchen door unlocked, not broken. Whoever it was had a key, or knew where she hides it.' },
+  { title: 'BUYING IT BACK', crew: ['monkey', 'jeff', 'shockbot', 'vidu'], back: 10,
+    intro: 'Your fruit is turning up up the ladder. Monkey Jockey, Jeff, ShockBot and Vidu all heard something, and none of them will say who sold it to them.',
+    clue: 'Everybody up the ladder got their stock the same morning, before sunrise, out of the back of one truck with no lights on.' },
+  { title: 'NOBODY TALKS', crew: ['dia', 'dirtyblakk', 'buffbro', 'tank', 'maxwell'], back: 14,
+    intro: 'Somebody is paying people to keep quiet. Dia might know who is against you. Dirty Blakk, Buff Bro, Tank and Maxwell are out there with your stock.',
+    clue: 'Dia keeps turning up the same card for you, and she won\'t say which one.' },
+  { title: 'FOLLOW THE FRUIT', crew: ['mantis', 'pilot', 'fonk', 'jay', '4waze', 'nonna'], back: 18,
+    intro: 'The trail runs out to the far roads. Mantis, the Mystery Drone Pilot, Fonk, Jay, 4Waze and Spaghetti Nonna all ended up with a piece of it.',
+    clue: 'The Drone Pilot has footage from the night of the break-in. It shows the truck, not the driver.' },
+  { title: 'WHO TOOK IT', crew: ['dinny', 'dave', 'skippy', 'gavin', 'rich'], back: 22,
+    intro: 'Down the hill, the last of it. Dinny, Dave, Skippy, Gavin and Rich. Somebody down here knows who started all this.',
+    clue: 'You got most of it back. Whoever took it is still out there, and now they know you\'re looking.' },
 ];
+const STOLEN_LB = STORY.reduce((n, c) => n + c.back, 0);
 const CH = () => STORY[Math.min(S.chapter, STORY.length - 1)];
 function known(id) {
   if (!id || id === 'jessie') return true;
@@ -1109,29 +1123,112 @@ function refreshKnown() {
   for (const id of W.CREW.map(c => c.id)) if (id !== 'jessie' && known(id) && !TRAFFIC.some(c => c.who === id) && TRAFFIC.length && TRAFFIC.length < 12) addTraffic(id);
 }
 function nextJob(announce = true) {
+  { let n = 0; for (const k in S.trunk || {}) if (isStolen(k)) n += S.trunk[k]; S.backBought = Math.min(S.backBought || 0, n); }
   const ch = CH(), done = S.chapter >= STORY.length, left = done ? [] : ch.crew.filter(id => !S.met.includes(id));
   if (left.length) {
     const id = left[0], c = CREWK[id], sp = crewSpot(id);
     job = { kind: 'meet', at: 'safe-' + id, crew: id, mode: ch.title, text: `Go meet ${c.name}. Pull up to their driveway and deal.`, x: sp.x, z: sp.z };
   } else if (!done) {
-    const n = Math.max(0, ch.deals - (S.deals - S.dealsAt));
-    job = { kind: 'deals', at: null, mode: ch.title, text: `Make ${n} more deal${n === 1 ? '' : 's'} anywhere in Eden Roc. Buy low, sell high.` };
-  } else job = { kind: 'free', at: null, mode: 'EDEN ROC', text: 'Everybody is out. Work the group posts and the price swings.' };
+    const n = Math.max(0, ch.back - (S.recovered - S.recAt)), sp = crewSpot('ipo');
+    job = S.backBought > 0 && sp ? { kind: 'home', at: 'safe-ipo', crew: 'ipo', mode: ch.title, text: `Bring the Fruity Puppy stock in your trunk home to Ipo. ${n} lb still to get back this chapter.`, x: sp.x, z: sp.z }
+      : { kind: 'back', at: null, mode: ch.title, text: `Buy back ${n} more lb of stolen Fruity Puppy stock and bring it home to Ipo. Look for it on the deal sheets.` };
+  } else job = { kind: 'free', at: null, mode: 'EDEN ROC', text: 'You got the stock back. Whoever took it is still out there. Work the group posts and the price swings.' };
   $('mode').textContent = job.mode;
   if (announce) showArrival(job.mode, job.text, job.crew ? CREWK[job.crew].color : '#fbbf24', 3.5, job.crew);
   updateHud();
 }
 function storyEvent(k, a) {
-  if (k === 'meet' && a && a.who && known(a.who) && !S.met.includes(a.who)) { S.met.push(a.who); if (CH().crew.every(id => S.met.includes(id))) S.dealsAt = S.deals; save(); nextJob(false); }
+  if (k === 'meet' && a && a.who && known(a.who) && !S.met.includes(a.who)) { S.met.push(a.who); if (CH().crew.every(id => S.met.includes(id))) { S.dealsAt = S.deals; S.recAt = Math.min(S.recAt, S.recovered); } save(); nextJob(false); }
   if (k === 'deal') {
-    S.deals++; react('deal', 0.5);
-    if (S.chapter < STORY.length && CH().crew.every(id => S.met.includes(id)) && S.deals - S.dealsAt >= CH().deals) {
-      S.chapter++; S.dealsAt = S.deals; chime(true); save();
-      if (S.chapter < STORY.length) { const ch = CH(); ipo(ch.intro); punch('chapter-' + (S.chapter + 1), { title: ch.title, sub: 'NEW CREW ON THE MAP', color: '#fde68a', force: true }); setTimeout(() => dm(pickL(DM.chapter)), 6000); refreshKnown(); nextJob(false); showArrival(ch.title, 'New crew on the map: ' + ch.crew.map(id => CREWK[id].name).join(', '), '#fde68a', 5); }
-      else { refreshKnown(); nextJob(true); }
+    S.deals++; react('deal', 0.5); if (a && a.who) moodAdd(a.who, 1); nextJob(false);
+  }
+  if (k === 'buyback') { S.backBought++; save(); if (S.backBought === 1) ipo('Dat one stay ours. Bring um home to Ipo before somebody jack you fo um.'); nextJob(false); }
+  if (k === 'home') {
+    // stock only counts when you bought it back out there, not fruit off your own farm
+    const n = Math.min(a.n || 1, S.backBought); if (!n) return;
+    S.backBought -= n; S.recovered += n; S.walletPulse = .4; save();
+    talk('ipo', pickL(['You got it back! Okay, I can make a batch.', 'That\'s ours. I\'d know that aloe anywhere.', 'Every pound counts. Thank you.', 'Put it in the cooler, quick.']));
+    if (S.chapter < STORY.length && CH().crew.every(id => S.met.includes(id)) && S.recovered - S.recAt >= CH().back) {
+      const done = CH(); S.clues.push(S.chapter); S.chapter++; S.free = null; S.recAt = S.recovered; S.dealsAt = S.deals; chime(true); save();
+      setTimeout(() => dm('A clue. ' + done.clue), 9000);
+      if (S.chapter < STORY.length) { const ch = CH(); dm(ch.intro); setTimeout(() => storyScene('ch-' + (S.chapter + 1)), 6500); punch('chapter-' + (S.chapter + 1), { title: ch.title, sub: 'NEW CREW ON THE MAP', color: '#fde68a', force: true }); setTimeout(() => dm(pickL(DM.chapter)), 6000); refreshKnown(); nextJob(false); showArrival(ch.title, 'New crew on the map: ' + ch.crew.map(id => CREWK[id].name).join(', '), '#fde68a', 5); }
+      else { refreshKnown(); nextJob(true); setTimeout(() => storyScene('end'), 6500); }
     } else nextJob(false);
   }
 }
+// what happens when the jackers take the trunk: the stolen stock you bought back goes with it
+function lostTrunk() { S.backBought = 0; nextJob(false); }
+
+// ---- standing: who likes you, who's mad at you, and what they charge to ride ----
+const RATE = { tank: 40, shockbot: 32, buffbro: 30, mantis: 30, dinny: 28, monkey: 24, jay: 24, dirtyblakk: 22, fonk: 22, nonna: 20, erv: 20, ryan: 18, dia: 18, vidu: 18, '4waze': 18, pilot: 18, maxwell: 16, dave: 16, skippy: 16, jeff: 15, gavin: 15, rich: 15, ipo: 15 };
+function standing(id) { const m = (S.mood || {})[id] || 0; return m <= -3 ? 'mad' : m >= 3 ? 'friend' : 'ok'; }
+function moodAdd(id, n) { if (!id || id === 'jessie' || !CREWK[id]) return; const was = standing(id); S.mood[id] = Math.max(-8, Math.min(8, (S.mood[id] || 0) + n)); const now = standing(id);
+  if (was !== now) { if (now === 'mad') dm(`${CREWK[id].name} is mad at you now. Watch for their truck.`); else if (now === 'friend' && was === 'ok') dm(`${CREWK[id].name} likes you. They'll ride cheaper and won't come after you.`); else if (was === 'mad') dm(`${CREWK[id].name} cooled off.`); }
+  save(); if (dirOpen) drawDir(); }
+function price(id) { const base = RATE[id] || 20, f = standing(id) === 'friend' ? 0.75 : 1; return { fee: Math.round(base * f), wage: Math.max(2, Math.round(base * f / 4)) }; }
+
+// ---- the crew directory: everybody you've met, who'll ride and for how much, and who wants to jack you ----
+let dirOpen = false;
+const dirEl = (() => { const d = document.createElement('div'); d.id = 'crewDir'; d.hidden = true; document.body.appendChild(d); return d; })();
+const _cd = document.createElement('style'); _cd.textContent = `#crewDir{position:fixed;inset:0;z-index:30;background:rgba(6,10,6,.94);color:#fff;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 12px 24px;font:600 14px system-ui}#crewDir h2{font:900 18px system-ui;letter-spacing:.08em;color:#fde68a;margin:4px 0 2px;display:flex;justify-content:space-between;align-items:center}#crewDir h2 button{font:900 13px system-ui;background:#222;color:#fff;border:1px solid #666;border-radius:10px;padding:8px 12px}#crewDir .sub{color:#a8a28f;font-size:12px;margin-bottom:10px}#crewDir h3{font:900 11px system-ui;letter-spacing:.14em;margin:14px 0 6px}#crewDir .row{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-left:4px solid;border-radius:10px;padding:7px 9px;margin:5px 0}#crewDir .row i{width:42px;height:42px;border-radius:50%;background:center 15%/cover no-repeat;flex:none}#crewDir .row div{flex:1;min-width:0}#crewDir .row b{display:block;font:900 14px system-ui}#crewDir .row span{display:block;font-size:11.5px;color:#cfc9b6;line-height:1.3}#crewDir .row button{font:900 12px system-ui;border-radius:10px;padding:9px 10px;border:0;background:#fbbf24;color:#111;flex:none}#crewDir .row button[disabled]{opacity:.35}#crewDir .mad{color:#fca5a5}#crewDir .friend{color:#86efac}#crewDir .msg{color:#fca5a5;min-height:16px;font-size:12px}`; document.head.appendChild(_cd);
+let dirMsg = '';
+function openDir() { if (S.mode !== 'drive') return; dirOpen = true; dirMsg = ''; dirEl.hidden = false; S.mode = 'dir'; releaseAll(); drawDir(); }
+function closeDir() { dirOpen = false; dirEl.hidden = true; if (S.mode === 'dir') S.mode = 'drive'; last = performance.now(); }
+function drawDir() {
+  const met = S.met.filter(id => CREWK[id]), seats = 2;
+  const face = id => { const im = crewImg[id], c = CREWK[id]; return `<i style="background-color:${c.color};${im && im.naturalWidth ? `background-image:url(${im.src})` : ''}"></i>`; };
+  const row = (id, extra, btn) => `<div class="row" style="border-color:${CREWK[id].color}">${face(id)}<div><b>${CREWK[id].name}</b><span>${extra}</span></div>${btn || ''}</div>`;
+  const riding = S.riders.filter(id => CREWK[id]), mad = met.filter(id => standing(id) === 'mad' && !riding.includes(id)), avail = met.filter(id => standing(id) !== 'mad' && !riding.includes(id));
+  dirEl.innerHTML = `<h2>CREW LIST <button data-d="close">BACK TO THE ROAD</button></h2><div class="sub">${met.length} met so far. ${seats - riding.length} seat${seats - riding.length === 1 ? '' : 's'} open in your truck. ${Math.round(S.kdu)} KDU on you.</div><div class="msg">${dirMsg}</div>
+    <h3>RIDING WITH YOU</h3>${riding.length ? riding.map(id => row(id, id === S.free ? 'Riding free this chapter' : `${price(id).wage} KDU a minute`, `<button data-d="drop" data-id="${id}">DROP OFF</button>`)).join('') : '<div class="sub">Nobody yet. Riders back you up in fights and scare off jackers.</div>'}
+    <h3 class="friend">AVAILABLE TO JOIN</h3>${avail.length ? avail.map(id => { const p = price(id); return row(id, `${standing(id) === 'friend' ? '<em class="friend">Likes you.</em> ' : ''}${p.fee} KDU to join, then ${p.wage} a minute`, `<button data-d="hire" data-id="${id}" ${riding.length >= seats ? 'disabled' : ''}>HIRE</button>`); }).join('') : '<div class="sub">Meet more of the crew at their driveways.</div>'}
+    <h3 class="mad">MAD AT YOU, OUT TO JACK YOU</h3>${mad.length ? mad.map(id => row(id, '<em class="mad">Will run you down if you\'re carrying.</em> Deals with them cool things off.')).join('') : '<div class="sub">Nobody right now. Beat someone in a fight and they won\'t forget it.</div>'}
+    <h3>NOT MET YET</h3><div class="sub">${W.CREW.filter(c => c.id !== 'jessie' && !S.met.includes(c.id)).length} more in Eden Roc. They show up as the story goes on.</div>`;
+}
+dirEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); const id = b.dataset.id; dirMsg = '';
+  if (b.dataset.d === 'close') return closeDir();
+  if (b.dataset.d === 'drop') { S.riders = S.riders.filter(r => r !== id); if (S.free === id) S.free = null; talk(id, 'Shoots. Call me.'); }
+  if (b.dataset.d === 'hire') { const p = price(id); if (S.riders.length >= 2) dirMsg = 'Truck stay full'; else if (S.kdu < p.fee) dirMsg = 'Not enough KDU on you'; else { S.kdu -= p.fee; S.riders.push(id); moodAdd(id, 1); onTradeEvent('ride', { who: id }); } }
+  S.walletPulse = .3; save(); updateHud(); drawCrewWin(); drawDir();
+});
+
+// ---- choose your own adventure: the DM narrates a beat and you pick what happens ----
+const cyEl = (() => { const d = document.createElement('div'); d.id = 'cyoa'; d.hidden = true; document.body.appendChild(d); return d; })();
+const _cy = document.createElement('style'); _cy.textContent = `#cyoa[hidden],#crewDir[hidden]{display:none!important}#cyoa{position:fixed;inset:0;z-index:28;display:flex;align-items:flex-end;justify-content:center;background:linear-gradient(180deg,rgba(0,0,0,.15),rgba(0,0,0,.82) 55%);padding:20px 14px max(26px,env(safe-area-inset-bottom))}#cyoa .pg{max-width:520px;width:100%;background:#f4ead2;color:#2a2016;border-radius:14px;padding:16px 16px 12px;box-shadow:0 10px 40px rgba(0,0,0,.6);font:500 16px/1.45 Georgia,serif}#cyoa .dm{font:900 11px system-ui;letter-spacing:.16em;color:#8a5a2a;margin-bottom:6px}#cyoa .t{font:900 20px system-ui;letter-spacing:.04em;margin-bottom:6px;color:#3a2a14}#cyoa p{margin:0 0 12px}#cyoa button{display:block;width:100%;text-align:left;margin:7px 0;padding:12px 14px;border-radius:10px;border:2px solid #3a2a14;background:#fffaf0;color:#2a2016;font:800 15px system-ui}#cyoa button b{color:#8a5a2a;margin-right:8px}`; document.head.appendChild(_cy);
+let cyDone = null;
+function storyScene(id, a = {}, then = null) {
+  const sc = SCENES[id]; if (!sc) { then && then(); return; }
+  if (S.mode !== 'drive' && S.mode !== 'film') { setTimeout(() => storyScene(id, a, then), 1500); return; } // wait out a fight or a cutaway
+  if (S.mode === 'film') { setTimeout(() => storyScene(id, a, then), 1500); return; }
+  if (id.startsWith('ch-') || id === 'end') { if (S.seen.includes(id)) { then && then(); return; } S.seen.push(id); save(); }
+  const txt = typeof sc.text === 'function' ? sc.text(S.path, a) : sc.text;
+  cyDone = { id, a, then, sc }; S.mode = 'choice'; T.v = 0; releaseAll();
+  cyEl.innerHTML = `<div class="pg"><div class="dm">🎲 THE DM</div>${sc.title ? `<div class="t">${sc.title}</div>` : ''}<p>${txt}</p>${sc.choices.map((c, k) => `<button data-k="${k}"><b>${'ABC'[k]}</b>${c.label}</button>`).join('')}</div>`;
+  cyEl.hidden = false; beep(520, .08, 'triangle', .04);
+}
+cyEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !cyDone) return; e.stopPropagation();
+  const { id, a, then, sc } = cyDone, c = sc.choices[+b.dataset.k]; cyDone = null; cyEl.hidden = true; S.mode = 'drive'; last = performance.now();
+  (S.path.picks = S.path.picks || []).push(id + ':' + b.dataset.k);
+  if (c.set) Object.assign(S.path, c.set);
+  if (c.kdu) { S.kdu = Math.max(0, S.kdu + c.kdu); S.walletPulse = .4; }
+  if (c.rider) { if (S.riders.length >= 2) S.riders.shift(); if (!S.riders.includes(c.rider)) S.riders.push(c.rider); S.free = c.rider; if (!S.met.includes(c.rider)) S.met.push(c.rider); drawCrewWin(); setTimeout(() => talk(c.rider, pickL(CAR[c.rider]?.ride || ['Shoots.'])), 3500); }
+  if (c.set && c.set.trust === 'tank') moodAdd('tank', 3);
+  if (c.set && c.set.trust === 'dia') moodAdd('dia', 3);
+  const say = c.dm ? (typeof c.dm === 'function' ? c.dm(S.path) : c.dm) : '';
+  if (c.act === 'ask') { const pool = (RUMORS[S.path.lead] || []).concat(RUMORS.any); talk(a.who, pickL(pool)); moodAdd(a.who, 1); }
+  else if (c.act === 'hire') { if (S.riders.length >= 2) dm('Your truck is full. Drop somebody off first.'); else { S.riders.push(a.who); moodAdd(a.who, 2); onTradeEvent('ride', { who: a.who }); } }
+  else if (c.act === 'fight') { startFight({ ghost: a.ghost }); }
+  else if (c.act === 'pay' && S.kdu < 1) { dm('You\'ve got nothing on you to toss. They want the trunk. Everybody out.'); setTimeout(() => startFight({ ghost: a.ghost }), 1800); }
+  else if (c.act === 'pay') { const k = Math.round(S.kdu); S.kdu = 0; S.walletPulse = .5; dm(`You toss ${k} KDU out the window. They grab it and leave the trunk alone.`); }
+  else if (c.act === 'run') { const r = 1 + Math.floor(Math.random() * 20), bonus = S.riders.length + (S.path.trust === 'tank' ? 3 : 0) + (S.path.trust === 'none' ? 1 : 0), ok = r + bonus >= 12;
+    dm(`You roll ${r}${bonus ? ' +' + bonus : ''}. ${ok ? 'You punch it through the ginger and lose them.' : 'They box you in. Everybody out.'}`);
+    if (ok) { if (a.ghost) a.ghost.grace = 25; T.v = 10; } else setTimeout(() => startFight({ ghost: a.ghost }), 1800); }
+  if (say) dm(say);
+  save(); updateHud(); drawCrewWin();
+  then && then();
+});
 
 // ---- LOCKED DRIVING CONTROLS (Night Driver geometry) ----
 const pointers = new Map(); let wheelPointer = null, shiftStart = null, gasPointer = null, brakePointer = null, revPointer = null;
@@ -1587,7 +1684,7 @@ function damage(dt) {
 
 // ---- main loop ----
 let T = new W.Truck(W.START.x, W.START.z, W.START.h);
-const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2 });
+const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2, dm: t => dm(t), price: id => price(id), standing: id => standing(id), moodAdd: (id, n) => moodAdd(id, n), challengeFight: (s, after) => startFight({ who: s.who, spot: s, after }) });
 // ---- the crew out driving Eden Roc: their trucks on the real roads, as real photos turned to the side you see them from ----
 const CAR_VIEWS = {
   rear: { file: 'art/photo/truck-rear.webp', w: 2.3, h: 2.3 * 422 / 768 * 1.35 },
@@ -1796,9 +1893,11 @@ function updateChase(dt) {
   if (S.mode !== 'drive' || !TRAFFIC.length || TRAFFIC.some(c => c.chase)) return;
   if (!loaded()) return;
   chaseT -= dt; if (chaseT > 0) return;
-  chaseT = 70 + Math.random() * 60;
-  let best = null, bd = 520;
-  for (const c of TRAFFIC) { if (!c.run || c.bump > 0) continue; const d = Math.hypot(c.run.x - T.x, c.run.z - T.z); if (d < bd && d > 60) { bd = d; best = c; } }
+  const madOut = TRAFFIC.some(c => standing(c.who) === 'mad');
+  chaseT = madOut ? 35 + Math.random() * 30 : 70 + Math.random() * 60;
+  let best = null, bd = 1e9;
+  // whoever is mad at you comes looking from farther away; friends and your own riders never chase you
+  for (const c of TRAFFIC) { if (!c.run || c.bump > 0 || S.riders.includes(c.who) || standing(c.who) === 'friend') continue; const d = Math.hypot(c.run.x - T.x, c.run.z - T.z), lim = standing(c.who) === 'mad' ? 1100 : 520, sc = d - (standing(c.who) === 'mad' ? 600 : 0); if (d < lim && d > 60 && sc < bd) { bd = sc; best = c; } }
   if (!best) return;
   best.chase = { t: 0, rr: 0 }; const nm = CREWK[best.who].name;
   ipo(`${nm} stay chasing you fo your load! Lose um or stash um.`); setTimeout(() => react('chase'), 2500); beep(300, .12, 'square', .05); setTimeout(() => beep(240, .16, 'square', .05), 140);
@@ -1809,7 +1908,7 @@ function takeFrom(cutKdu, cutTrunk, maxItems) {
   const k = Math.round(S.kdu * cutKdu); S.kdu -= k; let items = 0; const tr = S.trunk || {};
   const keys = Object.keys(tr).filter(id => tr[id] > 0).sort(() => Math.random() - 0.5);
   for (const id of keys) { if (items >= maxItems) break; const n = Math.max(1, Math.floor(tr[id] * cutTrunk)); tr[id] -= n; items += n; if (tr[id] <= 0) delete tr[id]; }
-  save(); updateHud(); return { k, items };
+  save(); nextJob(false); return { k, items };
 }
 function jack(src, how) {
   if (how === 'chase') {
@@ -1832,7 +1931,8 @@ function payCrew(dt) {
   if (!S.riders.length) { wageT = 0; return; }
   wageT += dt; if (wageT < 60) return; wageT = 0;
   for (const id of [...S.riders]) {
-    if (S.kdu >= 5) S.kdu -= 5;
+    const w = id === S.free ? 0 : price(id).wage;
+    if (S.kdu >= w) S.kdu -= w;
     else { S.riders.splice(S.riders.indexOf(id), 1); talk(id, 'No pay, no ride. Shoots.'); setTimeout(() => dm(pickL(DM.quit)), 2600); }
   }
   if (S.riders.length && Math.random() < 0.3) react('pay');
@@ -1855,6 +1955,10 @@ function startFight(o) {
   if (o.ghost) {
     name = o.ghost.name; color = o.ghost.color;
     theirs = [1, 2, 3].map(n => goon(color, n, o.ghost.name.split(' ')[0].toUpperCase() + ' JACKER ' + n));
+  } else if (!o.who || !CREWK[o.who]) {
+    // a neighbor sitting on your stock: whoever they have around the yard
+    name = o.spot ? o.spot.name.replace("'s place", '') : 'Somebody'; color = '#a8a29e';
+    theirs = Array.from({ length: 1 + Math.floor(Math.random() * 3) }, (_, i) => goon(color, i + 1, i ? name.toUpperCase() + "'S COUSIN " + i : name.toUpperCase()));
   } else {
     const c = CREWK[o.who]; name = c.name; color = c.color;
     // they bring whoever's riding with them: up to their truck's seats, three at most
@@ -1864,7 +1968,7 @@ function startFight(o) {
   // the DM rolls initiative: a d20 each, plus one for every extra body in the truck
   const rMe = 1 + Math.floor(Math.random() * 20), rThem = 1 + Math.floor(Math.random() * 20), meFirst = rMe + mine.length >= rThem + theirs.length;
   dm(pickL(DM.encounter) + ` You roll ${rMe}${mine.length > 1 ? ' +' + (mine.length - 1) : ''}, they roll ${rThem}${theirs.length > 1 ? ' +' + (theirs.length - 1) : ''}. ` + pickL(meFirst ? DM.first : DM.second));
-  F = { roll: `🎲 ${rMe + mine.length - 1} vs ${rThem + theirs.length - 1}`, meFirst, mine, theirs, a: 0, b: 0, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null,
+  F = { roll: `🎲 ${rMe + mine.length - 1} vs ${rThem + theirs.length - 1}`, meFirst, mine, theirs, a: 0, b: 0, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null, after: o.after || null,
     t: 0, st: 'intro', stT: 1.6, cool: 0, block: false, hitMe: 0, hitThem: 0, msg: `${mine.length} ON ${theirs.length}`, msgT: 1.5, speed: 0.85, end: null };
   F.msg = `${mine.length} ON ${theirs.length} · ${F.roll}`;
   if (!meFirst) F.stT = 0.7;
@@ -1920,7 +2024,7 @@ function fightOver(won) {
     ipo(F.ghost ? `Ho! You guys ran off da ${nm}. +${pay} KDU.` : `${nm} an dem stay lying in da road. +${pay} KDU.`); chime(true); setTimeout(() => react('win'), 3500);
   } else {
     // lose and you lose it all: the Kudoken on you and the trunk. Maybe the truck too. The stash at FlashTown stays safe.
-    const lostK = Math.round(S.kdu), items = trunkCount(S.trunk || {}); S.kdu = 0; S.trunk = {};
+    const lostK = Math.round(S.kdu), items = trunkCount(S.trunk || {}); S.kdu = 0; S.trunk = {}; lostTrunk();
     const truck = Math.random() < 0.35;
     F.end = { won, t: 0, truck, title: truck ? 'THEY TOOK YOUR TRUCK' : 'YOU LOST IT ALL', sub: `-${lostK} KDU${items ? ' · TRUNK EMPTY' : ''}` };
     ipo(truck ? `${nm} wen take everyting an da truck. Somebody wen drop you back at FlashTown. Your stash stay safe.` : `${nm} wen take all your stuff. Stash your Kudoken at FlashTown next time, brah.`);
@@ -1933,7 +2037,8 @@ function endFight() {
   const end = F.end || { won: false };
   if (F.car) { F.car.chase = null; F.car.bump = 10; F.car.wait = 1.5; }
   if (!end.won && end.truck) { T = new W.Truck(W.START.x, W.START.z, W.START.h); S.car = Math.min(S.car, 40); S.tyres = S.tyres.map(t => Math.min(t, 50)); camInit = true; }
-  F = null; S.mode = 'drive'; document.body.classList.remove('fight'); updateHud(); save();
+  if (F.who && CREWK[F.who]) moodAdd(F.who, end.won ? -3 : 1);
+  const after = F.after; F = null; S.mode = 'drive'; document.body.classList.remove('fight'); updateHud(); save(); if (after) after(!!end.won);
   punch(end.won ? 'fight-win' : 'fight-lose', { title: end.won ? 'YOUR CREW WON' : (end.truck ? 'BACK AT FLASHTOWN' : 'JACKED'), color: end.won ? '#86efac' : '#ef4444' });
 }
 const silCache = {};
@@ -2052,7 +2157,7 @@ function updateGhosts(dt) {
     g.tag.position.set(x, W.groundY(x, z) + 3.4, z);
     if (!ghostSeen && dme < 140 && S.time > 20) { ghostSeen = true; ipo('Jackers on da road! Da dark trucks. If you carrying, stay away.'); setTimeout(() => react('jacker'), 2500); punch('ghosts', { x, z, title: 'JACKERS ON THE ROAD', sub: 'DON\'T GET CAUGHT CARRYING', color: g.color }); }
     if (dme < 3.6 && g.grace <= 0 && loaded() && Math.random() < 0.25 * S.riders.length) { g.grace = 20; dm(pickL(DM.scare)); }
-    else if (dme < 3.6 && g.grace <= 0 && loaded()) { g.grace = 30; T.v *= 0.3; T.hit = Math.max(T.hit || 0, 6); startCine('jacked', { x: g.x, z: g.z, title: 'JACKERS', sub: 'EVERYBODY OUT', color: g.color, force: true, then: () => startFight({ ghost: g }) }); placeGhost(g, 600, 1000); }
+    else if (dme < 3.6 && g.grace <= 0 && loaded()) { g.grace = 30; T.v *= 0.3; T.hit = Math.max(T.hit || 0, 6); startCine('jacked', { x: g.x, z: g.z, title: 'JACKERS', sub: 'EVERYBODY OUT', color: g.color, force: true, then: () => storyScene('jacked', { ghost: g }) }); placeGhost(g, 600, 1000); }
   }
 }
 
@@ -2073,7 +2178,15 @@ const ARROW = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 1.3), m); shaft.position.z = -0.35;
   const head = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.1, 4), m); head.rotation.x = Math.PI / 2; head.rotation.y = Math.PI / 4; head.position.z = 0.75; head.scale.set(1, 1, 0.35);
   ARROW.add(shaft, head); ARROW.renderOrder = 6; scene.add(ARROW); }
-function arrowTarget() { const t = TRADE.target(); if (t) return t; return job && job.kind === 'meet' ? { x: job.x, z: job.z } : null; }
+function arrowTarget() {
+  const t = TRADE.target(); if (t) return t;
+  if (job && (job.kind === 'meet' || job.kind === 'home')) return { x: job.x, z: job.z };
+  if (job && job.kind === 'back') { // the nearest place sitting on stolen stock
+    let best = null, bd = 1e9; for (const s of TRADE.SPOTS) { if (growsOwn(s) || (s.who && !known(s.who))) continue; if (!s.sells.some(i => isStolen(i) && s.stock[i] > 0)) continue; const d = Math.hypot(s.x - T.x, s.z - T.z); if (d < bd) { bd = d; best = s; } }
+    return best ? { x: best.x, z: best.z } : null;
+  }
+  return null;
+}
 function updateArrow(now) {
   const t = arrowTarget();
   ARROW.visible = !!t && S.mode === 'drive' && S.cam !== 'hood' && !S.cine;
@@ -2113,7 +2226,7 @@ function cineCam() {
   if (c.kind === 'ram') { const mx = (c.x + T.x) / 2, mz = (c.z + T.z) / 2, sx = -(c.z - T.z), sz = c.x - T.x, sl = Math.hypot(sx, sz) || 1; P0.set(mx + sx / sl * (12 - e * 3) - fx * 3, 0, mz + sz / sl * (12 - e * 3) - fz * 3); P0.y = W.groundY(P0.x, P0.z) + 1.7; L0.set(mx, T.y + 0.9, mz); camera.fov = 52 - e * 10; }
   else if (c.kind === 'chase' || c.kind === 'lost-them') { P0.set(T.x + fx * (11 - e * 3), 0, T.z + fz * (11 - e * 3)); P0.y = T.y + 2.4; L0.set(T.x - fx * 25, T.y + 1, T.z - fz * 25); camera.fov = 48; }
   else if (c.kind === 'ghosts') { P0.set(c.x - fx * 2, 0, c.z - fz * 2); P0.y = W.groundY(c.x, c.z) + 2.6; L0.set(T.x, T.y + 1, T.z); camera.fov = 40 - e * 8; }
-  else if (c.kind === 'banter' || c.kind === 'hire') { P0.set(T.x + fx * (4.2 - e * 0.8) + Math.cos(T.h) * 0.6, 0, T.z + fz * (4.2 - e * 0.8) - Math.sin(T.h) * 0.6); P0.y = T.y + 1.7; L0.set(T.x - fx * 0.4, T.y + 1.35, T.z - fz * 0.4); camera.fov = 44; }
+  else if (c.kind === 'banter' || c.kind === 'hire') { const sx = Math.cos(T.h), sz = -Math.sin(T.h), r = 8 - e * 1.5; P0.set(T.x + fx * r * 0.8 + sx * r * 0.6, 0, T.z + fz * r * 0.8 + sz * r * 0.6); P0.y = T.y + 2.2; L0.set(T.x, T.y + 1.2, T.z); camera.fov = 42; }
   else if (c.kind === 'pothole') { const sx = Math.cos(T.h), sz = -Math.sin(T.h); P0.set(T.x + sx * 3.2 + fx * 1.5, 0, T.z + sz * 3.2 + fz * 1.5); P0.y = W.groundY(P0.x, P0.z) + 0.45; L0.set(T.x, T.y + 0.5, T.z); camera.fov = 58; }
   else if (c.kind.startsWith('chapter-')) { const a = c.a0 + e * 0.8; P0.set(T.x + Math.sin(a) * (30 + e * 25), 0, T.z + Math.cos(a) * (30 + e * 25)); P0.y = T.y + 14 + e * 22; L0.set(T.x, T.y, T.z); camera.fov = 55; }
   else if (c.kind === 'arrive') { const a = c.a0 + e * 1.4, r = 10 - e * 3; P0.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); P0.y = W.groundY(P0.x, P0.z) + 2.4 + e * 1.2; L0.set(c.x, W.groundY(c.x, c.z) + 1.4, c.z); camera.fov = 50; }
@@ -2128,12 +2241,14 @@ function drawCine() {
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, VW, bh); ctx.fillRect(0, L.dashTop - bh, VW, bh);
   if (!c.title) return;
   ctx.globalAlpha = clamp(k * 1.4, 0, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = `900 ${clamp(VW * 0.075, 22, 40)}px Impact, system-ui`; ctx.lineWidth = 5; ctx.strokeStyle = '#000'; ctx.strokeText(c.title, VW / 2, L.dashTop - bh - 34); ctx.fillStyle = c.color; ctx.fillText(c.title, VW / 2, L.dashTop - bh - 34);
+  { let fs = clamp(VW * 0.075, 22, 40); ctx.font = `900 ${fs}px Impact, system-ui`; while (ctx.measureText(c.title).width > VW - 24 && fs > 14) { fs -= 2; ctx.font = `900 ${fs}px Impact, system-ui`; } } ctx.lineWidth = 5; ctx.strokeStyle = '#000'; ctx.strokeText(c.title, VW / 2, L.dashTop - bh - 34); ctx.fillStyle = c.color; ctx.fillText(c.title, VW / 2, L.dashTop - bh - 34);
   if (c.sub) { ctx.font = '800 13px system-ui'; ctx.fillStyle = '#e8e2cf'; ctx.fillText(c.sub, VW / 2, L.dashTop - bh / 2); }
   ctx.globalAlpha = 1;
 }
 // a character's base: their video the first time you pull up each session, or a quick camera punch-in on their place
-function beforeShow(spot, go) {
+function beforeShow(spot, go0) {
+  const fresh = spot.who && spot.who !== 'jessie' && known(spot.who) && !S.met.includes(spot.who);
+  const go = fresh ? () => storyScene('meet', { who: spot.who, name: CREWK[spot.who].name, has: spot.sells.some(i => isStolen(i)) && !growsOwn(spot), spot }, go0) : go0;
   if (spot.who) storyEvent('meet', { who: spot.who });
   if (!spot.who || seenBase.has(spot.who)) return go();
   seenBase.add(spot.who); const c = CREWK[spot.who], key = 'base/' + spot.who;
@@ -2141,7 +2256,7 @@ function beforeShow(spot, go) {
   else startCine('arrive', { x: spot.x, z: spot.z, title: c.name.toUpperCase(), sub: (spot.op || c.tag || '').toUpperCase(), color: c.color, then: go, force: true });
 }
 function onTradeEvent(k, a) {
-  if (k === 'ride') { drawCrewWin(); updateHud(); if (S.riders.includes(a.who)) { setTimeout(() => talk(a.who, pickL(CAR[a.who]?.ride || ['Shoots.'])), 900); punch('hire', { title: CREWK[a.who].name.toUpperCase() + ' RIDES WITH YOU', sub: pickL(DM.hire).toUpperCase(), color: CREWK[a.who].color }); } return; }
+  if (k === 'ride') { drawCrewWin(); updateHud(); if (S.riders.includes(a.who)) { setTimeout(() => talk(a.who, pickL(CAR[a.who]?.ride || ['Shoots.'])), 900); punch('hire', { title: CREWK[a.who].name.toUpperCase(), sub: 'RIDES WITH YOU', color: CREWK[a.who].color }); } return; }
   if (k === 'deal') { storyEvent('deal', a); return; }
   const nm = a && a.who && CREWK[a.who] ? CREWK[a.who].name.toUpperCase() : '';
   if (k === 'race-win') punch('race-win', { title: 'BEAT ' + nm + ' TO IT', sub: 'FIRST COME FIRST SERVE', color: '#86efac' });
@@ -2230,9 +2345,9 @@ function start(data) {
   requestAnimationFrame(t => { last = t; tick(t); });
 }
 $('startBtn').onclick = () => {
-  $('overlay').classList.add('hidden'); $('mapBtn').hidden = false; placeMapBtn(layout()); S.mode = 'drive'; S.time = 0; audioStart(); camInit = true;
+  $('overlay').classList.add('hidden'); $('mapBtn').hidden = false; placeMapBtn(layout()); S.mode = 'drive'; S.time = 0; audioStart(); camInit = true; if (!S.seen.includes('ch-1') && S.chapter === 0) setTimeout(() => storyScene('ch-1'), 2500);
   if (FILM.has('action/intro') && !seenBase.has('intro')) { seenBase.add('intro'); FILM.play('action/intro', 'JUNGLE RUNNAHS', 'EDEN ROC'); }
-  if (S.chapter === 0 && !S.met.length) setTimeout(() => ipo(STORY[0].intro), 2500);
+  if (S.chapter === 0 && !S.met.length) setTimeout(() => dm(STORY[0].intro), 2500);
   nextJob(true); beep(440, .12, 'triangle', .06);
   if (isTouch) document.documentElement.requestFullscreen?.().catch(() => { });
 };
@@ -2240,4 +2355,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };

@@ -172,7 +172,7 @@ export function makeNews(t, rnd = Math.random) {
 // What the player pays this spot for one.
 export function askPrice(s, id, t) {
   const f = (0.62 + 0.42 * h01(s.id, id, 'a') - (s.kind === 'stand' ? 0.12 : 0)) * (s.discount || 1), sp = s.special && s.special[id];
-  const m = sp && sp.until > t ? sp.mult : 1;
+  const m = (sp && sp.until > t ? sp.mult : 1) * (s.markup > t && STOLEN.includes(id) ? 1.5 : 1);
   return Math.max(1, Math.round(ITEM[id].base * f * marketWave(id, t) * spotWave(s, id, t) * (1 + (s.press[id] || 0)) * m * newsMult(id, t, 'ask')));
 }
 // What this spot pays the player for one.
@@ -262,4 +262,19 @@ export function fortune(spots, st, t, r) {
   if (deal) lines.push(`I see ${ITEM[deal[2]].name.toLowerCase()} at ${deal[0].name.replace("'s place", "'s")} for ${deal[3]}. ${deal[1].name.replace("'s place", "'s")} pay ${deal[4]}. Go.`);
   if (!lines.length) lines.push('Da cards stay quiet today. Come back when your trunk get something.');
   return lines;
+}
+
+// The story: somebody cleaned out Ipo's kitchen and sold every Fruity Puppy ingredient around Eden Roc.
+// These are the stolen goods. You buy them back wherever they turned up and bring them home to Ipo.
+export const STOLEN = OPS.ipo.buys.slice();
+export const isStolen = id => STOLEN.includes(id);
+// these grow their own, so what they sell isn't stolen
+export const growsOwn = s => ['jessie', 'ipo', 'ryan'].includes(s.who);
+// Before anybody sells you your own fruit back, they want something. One challenge per spot per visit, picked by the spot.
+export const CHALLENGES = ['fight', 'roll', 'want'];
+export function challengeFor(s, visit) { return CHALLENGES[Math.floor(h01(s.id, 'ch', visit) * CHALLENGES.length)]; }
+export function wantFor(s, visit) {
+  const pool = (s.buys && s.buys.length ? s.buys : ITEMS.filter(i => i.kind === 'junk').map(i => i.id)).filter(i => !isStolen(i));
+  const list = pool.length ? pool : ['eggs', 'tarp', 'gencord'];
+  return list[Math.floor(h01(s.id, 'want', visit) * list.length)];
 }
