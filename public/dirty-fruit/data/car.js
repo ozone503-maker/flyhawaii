@@ -15,7 +15,7 @@ export const CAR = {
   ipo: {
     ride: ['Scoot over, I\'m bringing my cooler.', 'Okay but we\'re stopping for papaya.', 'I\'ve got a batch going, so let\'s be quick.'],
     idle: ['Did you know lilikoi seeds are full of good oils? For skin, I mean.', 'If anybody asks, I was never in this truck.', 'Ice cream bean pulp tastes like cotton candy. Ryan won\'t share.', 'I can smell the guava from here. Pull over. Kidding. Unless?', 'Fresh is the whole point. Nothing sits in a warehouse.', 'This truck needs a fruit holder. Like a cup holder, for fruit.', 'Erv keeps saying fresh is a gimmick. Erv is wrong.', 'Every jar starts with something we picked that morning.'],
-    pothole: ['My cooler!', 'Ow. Okay. Ow.', 'Was that a road or a cave?', 'Everything\'s fine, the jars are fine, I\'m fine.'],
+    pothole: ['My cooler!', 'Ow. Okay. Ow.', 'Was that a road or a cave?', 'Everything\'s fine, the cooler\'s fine, I\'m fine.'],
     dogs: ['Aww, puppies! Don\'t hit them!', 'That\'s the same brown one from yesterday.', 'Slow down, they have places to be.'],
     deal: ['Nice. That covers a whole batch.', 'You\'re getting good at this.', 'I would have asked for two more.'],
     win: ['I\'m small but I bite!', 'Did you see that? I did that!', 'Okay, my paws hurt now.'],
