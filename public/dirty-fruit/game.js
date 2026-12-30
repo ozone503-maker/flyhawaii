@@ -975,6 +975,52 @@ const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const GEAR_TOP = W.GEAR_TOP, MPH_PER_UNIT = 52;
 const _cw = document.createElement('style'); _cw.textContent = `#crewWin{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 112px);z-index:3;background:rgba(8,12,8,.78);border:1px solid rgba(251,191,36,.55);border-radius:12px;padding:5px 7px;display:flex;flex-direction:column;gap:3px;pointer-events:auto;cursor:pointer;max-width:118px}#crewWin b{font:900 9px system-ui;letter-spacing:.12em;color:#fde68a}#crewWin span{display:flex;align-items:center;gap:6px;border-left:3px solid;padding-left:4px;border-radius:4px;transition:background .2s}#crewWin span.talk{background:rgba(253,230,138,.25)}#crewWin i{width:24px;height:24px;border-radius:50%;background:center 15%/cover no-repeat;flex:none;font:900 13px system-ui;color:#10170f;display:flex;align-items:center;justify-content:center;font-style:normal}#crewWin em{font:800 11px system-ui;color:#fff;font-style:normal}#crewWin small{font:800 8px system-ui;color:#a8a28f}#crewWin b.back{margin-top:3px;color:#f9a8d4;line-height:1.3}#crewWin u{display:block;height:4px;border-radius:2px;background:#f472b6;text-decoration:none;min-width:2px}body.cine #crewWin,body.fight #crewWin{opacity:0}`; document.head.appendChild(_cw);
+// ---- the screen, stripped down: chapter on top, map, crew window, and big buttons for what you use ----
+const _lean = document.createElement('style'); _lean.textContent = `#smooth,#cargo,#wallet,#view,#rain{display:none!important}#road{display:none}#road.show{display:block}#hud{justify-content:center}
+#ipo{transition:opacity .5s}#ipo.quiet{opacity:0}
+.bigctl{position:absolute;z-index:21;border:2px solid;border-radius:16px;font:900 15px system-ui;letter-spacing:.05em;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.6);touch-action:none;user-select:none;-webkit-user-select:none}
+#camBtn{border-color:#7dd3fc;background:linear-gradient(180deg,rgba(8,30,44,.92),rgba(4,8,12,.95));color:#bae6fd}
+#fightBtn{border-color:#f87171;background:linear-gradient(180deg,rgba(60,10,10,.92),rgba(14,4,4,.95));color:#fecaca}#fightBtn.ready{background:linear-gradient(180deg,#dc2626,#7f1d1d);color:#fff;border-color:#fecaca}
+body.fight .bigctl,body.cine .bigctl{display:none}
+#crewWin span{padding-left:3px}#crewWin em{font-size:10px;display:none}#crewWin span.talk em{display:inline}#crewWin{max-width:96px!important}#crewWin i{width:22px!important;height:22px!important}`; document.head.appendChild(_lean);
+const camBtn = document.createElement('button'), fightBtn = document.createElement('button');
+camBtn.id = 'camBtn'; camBtn.className = 'bigctl'; fightBtn.id = 'fightBtn'; fightBtn.className = 'bigctl'; fightBtn.textContent = 'FIGHT';
+document.body.append(camBtn, fightBtn); camBtn.hidden = fightBtn.hidden = true;
+for (const b of [camBtn, fightBtn]) b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); });
+camBtn.addEventListener('click', e => { e.stopPropagation(); cycleCam(); });
+fightBtn.addEventListener('click', e => { e.stopPropagation(); fightNearest(); });
+function placeCtl(L) {
+  const h = 50, y = L.dashTop - h - 8;
+  Object.assign(camBtn.style, { left: '10px', width: Math.round(VW * 0.27) + 'px', top: y + 'px', height: h + 'px' });
+  Object.assign(fightBtn.style, { left: L.revX + 'px', width: (L.revW + L.brakeW + 5) + 'px', top: y + 'px', height: h + 'px' });
+}
+// FIGHT: pick a fight with whoever is closest, a crew truck or the dark truck
+let fightTarget = null;
+function nearestFoe() {
+  let best = null, bd = 70;
+  for (const c of TRAFFIC) { if (!c.run || S.riders.includes(c.who)) continue; const d = Math.hypot(c.run.x - T.x, c.run.z - T.z); if (d < bd) { bd = d; best = { car: c, who: c.who }; } }
+  for (const g of GHOSTS) { if (g.x === undefined) continue; const d = Math.hypot(g.x - T.x, g.z - T.z); if (d < Math.min(bd, 50)) { bd = d; best = { ghost: g }; } }
+  return best;
+}
+function fightNearest() {
+  if (S.mode !== 'drive') return;
+  const t = nearestFoe(); if (!t) { dm('Nobody close enough to fight. Pull up on a crew truck or a dark truck.'); return; }
+  if (t.ghost) { t.ghost.grace = 30; startFight({ ghost: t.ghost }); return; }
+  const c = CREWK[t.who]; startCine('ram', { x: t.car.run.x, z: t.car.run.z, title: 'FIGHT', sub: c.name.toUpperCase(), color: c.color, force: true, then: () => startFight({ who: t.who, car: t.car }) });
+}
+function updateCtl(dt) {
+  const on = S.mode === 'drive'; camBtn.hidden = fightBtn.hidden = !on;
+  camBtn.textContent = '🎥 ' + (CAM_NAMES[S.cam] || 'VIEW').replace('VIEW: ', '');
+  if (!on) return;
+  updateCtl.t = (updateCtl.t || 0) - dt; if (updateCtl.t > 0) return; updateCtl.t = 0.4;
+  fightTarget = nearestFoe(); fightBtn.classList.toggle('ready', !!fightTarget);
+  fightBtn.textContent = fightTarget ? 'FIGHT ' + (fightTarget.ghost ? 'JACKERS' : CREWK[fightTarget.who].name.split(' ')[0].toUpperCase()) : 'FIGHT';
+  // BACK TO ROAD only when you're off it
+  $('road').classList.toggle('show', !T.info?.onRoad);
+  // the talk box steps back after a few seconds
+  const tx = $('ipoText').textContent; if (tx !== updateCtl.last) { updateCtl.last = tx; updateCtl.shown = S.time; }
+  $('ipo').classList.toggle('quiet', S.time - (updateCtl.shown || 0) > 7);
+}
 const TRIM = ['#d4232a', '#fbbf24', '#4ade80']; // lehua red, gold, fern green
 
 const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, kick: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
@@ -995,6 +1041,7 @@ function resize() {
 }
 // The big map: a thumb button sitting right on top of the GAS pad. Tap to open and tap again to close, or hold it open and let go.
 function placeMapBtn(L) {
+  placeCtl(L);
   const b = document.getElementById('mapBtn'); if (!b) return;
   const h = 50; Object.assign(b.style, { left: L.gasX + 'px', width: L.gasW + 'px', top: (L.dashTop - h - 8) + 'px', height: h + 'px' });
   const w = document.getElementById('mapWrap'); if (w && w.classList.contains('big')) w.style.bottom = (VH - L.dashTop + h + 16) + 'px';
@@ -1050,10 +1097,9 @@ function crewWin() {
 }
 function drawCrewWin() {
   const el = crewWin(), ids = ['jessie', ...S.riders];
-  el.innerHTML = `<b>IN THE TRUCK ${ids.length}/3</b>` + ids.map(id => { const c = CREWK[id], im = crewImg[id], ok = im && im.complete && im.naturalWidth;
+  el.innerHTML = `<b>CREW ${ids.length}/3 ▸</b>` + ids.map(id => { const c = CREWK[id], im = crewImg[id], ok = im && im.complete && im.naturalWidth;
     return `<span class="${id === talkingId ? 'talk' : ''}" style="border-color:${c.color}">${ok ? `<i style="background-image:url(${im.src});background-color:${c.color}"></i>` : `<i style="background-color:${c.color}">${c.name[0]}</i>`}<em>${c.name}</em></span>`; }).join('')
-    + '<small>TAP FOR CREW LIST</small>'
-    + `<b class="back">STOLEN STOCK BACK<br>${S.recovered}/${STOLEN_LB} LB${S.backBought ? ' · ' + S.backBought + ' IN TRUNK' : ''}</b><u style="width:${Math.min(100, Math.round(100 * S.recovered / STOLEN_LB))}%"></u>`;
+    + `<b class="back">STOCK BACK ${S.recovered}/${STOLEN_LB}${S.backBought ? ' +' + S.backBought : ''}</b><u style="width:${Math.min(100, Math.round(100 * S.recovered / STOLEN_LB))}%"></u>`;
 }
 function updateCarTalk(dt) {
   if (talkingT > 0) { talkingT -= dt; if (talkingT <= 0) { talkingId = null; drawCrewWin(); } }
@@ -1062,7 +1108,7 @@ function updateCarTalk(dt) {
   carTalkT = S.riders.length ? 14 + Math.random() * 12 : 40 + Math.random() * 30;
   const inTruck = new Set(['jessie', ...S.riders]);
   const pairs = BANTER.filter(([a, b]) => inTruck.has(a) && inTruck.has(b) && (a !== 'jessie' || b !== 'jessie'));
-  if (pairs.length && Math.random() < 0.45) { const [pa, pb, lines] = pickL(pairs); punch('banter-' + pa + '-' + pb, { sub: (CREWK[pa]?.name + ' AND ' + CREWK[pb]?.name).toUpperCase() }); banterQ = lines.map((line, i) => ({ line, t: i ? 2.8 : 0 })); return; }
+  if (pairs.length && Math.random() < 0.45) { const [pa, pb, lines] = pickL(pairs);  banterQ = lines.map((line, i) => ({ line, t: i ? 2.8 : 0 })); return; }
   if (Math.random() < 0.4) { const ids = ['jessie', ...S.riders].filter(id => THEFT_TALK[id]), id = S.riders.length ? pickL(ids.filter(i => i !== 'jessie')) : 'jessie'; if (id && THEFT_TALK[id]) { talk(id, pickL(THEFT_TALK[id])); return; } }
   react('idle');
 }
@@ -1080,6 +1126,7 @@ function updateTirePill() {
   const el = $('tirePill'); if (!el) return;
   const t = S.tyres.map(h => { const n = Math.ceil(h / 25); return n <= 1 ? (n ? '1💔' : '0💔') : String(n); });
   el.textContent = 'TIRES ' + t.join(' ') + ' · CAR ' + hearts(S.car, 5, 20);
+  el.style.display = Math.min(...S.tyres) <= 30 || S.car <= 40 ? '' : 'none'; // only shows when something needs fixing
 }
 function pushFloater(x, y, text, color, t = 1.25) { floaters.push({ x, y, text, color, t }); }
 function addScore(n, x, y, label) { S.smooth += n; if (label) pushFloater(x ?? VW / 2, y ?? VH * .4, label, '#a5f3fc'); updateHud(); }
@@ -1252,11 +1299,11 @@ function shift(dir, auto) {
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
-  if (S.mode === 'fight') { if (F && F.end && F.end.t > 1.2) endFight(); else if (k === ' ' || k === 'j' || k === 'arrowup') fightPunch(); else if ((k === 'k' || k === 'shift' || k === 'arrowdown') && F) F.block = true; e.preventDefault(); return; }
+  if (S.mode === 'fight') { if (F && F.end && F.end.t > 1.2) endFight(); else if (k === ' ' || k === 'j' || k === 'arrowup') fightHit('punch'); else if (k === 'k' || k === 'arrowright') fightHit('kick'); else if ((k === 'l' || k === 'shift' || k === 'arrowdown') && F) F.block = true; e.preventDefault(); return; }
   if (k === 'c') cycleCam(); if (k === 'm') toggleMap(); if (k === 't') resetToRoad();
   if (['arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
 });
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (F && (k === 'k' || k === 'shift' || k === 'arrowdown')) F.block = false; });
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (F && (k === 'l' || k === 'shift' || k === 'arrowdown')) F.block = false; });
 dash.addEventListener('pointerdown', e => {
   audioStart();
   if (S.mode === 'fight') { fightPointer(e, true); return; }
@@ -1420,10 +1467,11 @@ function drawOverlay(d) {
 }
 
 // ---- cameras: HOOD (Night Driver), CHASE, TOP ----
-const CAMS = ['hood', 'chase', 'left', 'right', 'rear', 'top', 'gta'], CAM_NAMES = { hood: 'VIEW: HOOD', chase: 'VIEW: CHASE', left: 'VIEW: LEFT', right: 'VIEW: RIGHT', rear: 'VIEW: REAR', top: 'VIEW: TOP', gta: 'VIEW: TOY CARS' };
+// the camera button cycles these. The overhead and toy-car views stay out: he never wants the overhead look again.
+const CAMS = ['chase', 'hood', 'left', 'right', 'rear'], CAM_NAMES = { hood: 'VIEW: HOOD', chase: 'VIEW: CHASE', left: 'VIEW: LEFT', right: 'VIEW: RIGHT', rear: 'VIEW: REAR', top: 'VIEW: TOP', gta: 'VIEW: TOY CARS' };
 function TOPV() { return S.cam === 'top' || S.cam === 'gta'; }
 let camInit = true; const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
-function cycleCam() { S.cam = CAMS[(CAMS.indexOf(S.cam) + 1) % CAMS.length]; $('view').textContent = CAM_NAMES[S.cam]; camInit = true; }
+function cycleCam() { S.cam = CAMS[(Math.max(0, CAMS.indexOf(S.cam)) + 1) % CAMS.length]; $('view').textContent = CAM_NAMES[S.cam]; camInit = true; }
 $('view').onclick = e => { e.stopPropagation(); cycleCam(); };
 addEventListener('wheel', e => { if (S.cam === 'top') S.topH = clamp(S.topH * (e.deltaY > 0 ? 1.12 : 0.89), 35, 420); }, { passive: true });
 function updateCamera(dt) {
@@ -1647,7 +1695,7 @@ function feelRoad(dt) {
     const k = Math.min(1, (hit - 3) / 9);
     buzz(160 + k * 260, 4, [90 + k * 160, 40, 60 + k * 120, 30, 40]); S.kick = Math.max(S.kick, 0.35 + k * 0.45);
   } else if (imp > 2.2 || jolt > 70) {             // landing hard, or a deep pothole
-    if (S.time - holeTalkT > 9) { holeTalkT = S.time; react('pothole', 0.7); if (imp > 4.5 && S.time - holeCutT > 60) { holeCutT = S.time; punch('pothole', { title: 'POTHOLE', color: '#fca5a5' }); } }
+    if (S.time - holeTalkT > 9) { holeTalkT = S.time; react('pothole', 0.7);  }
     const k = Math.min(1, Math.max((imp - 2.2) / 4, (jolt - 70) / 90));
     buzz(70 + k * 110, 3); S.kick = Math.max(S.kick, 0.18 + k * 0.25);
   } else if (jolt > 38) {                          // pothole or a heave in the road
@@ -1676,8 +1724,8 @@ function damage(dt) {
   if (T.hit > 3) { const before = S.car; S.car = Math.max(0, S.car - (T.hit - 3) * 3.5); if (before > 20 && S.car <= 20) ipo('Da truck stay hurting bad. One heart left, get um fixed.'); }
   if (frame % 20 === 0) updateTirePill();
   const worst = Math.min(...S.tyres);
-  if (worst <= 0 && T.v > 7) T.v *= Math.pow(0.5, dt);
-  else if (worst <= 25 && T.v > 10 + worst * 0.4) T.v *= Math.pow(0.65, dt);
+  if (worst <= 0 && T.v > 20) T.v *= Math.pow(0.6, dt);
+  else if (worst <= 25 && T.v > 26 + worst * 0.6) T.v *= Math.pow(0.75, dt);
   if (T.impact > 2.5 || T.jolt > 45) { thunk(Math.max(T.impact * 3, T.jolt / 10)); S.shake = Math.min(8, S.shake + 3); cleanT = 0; }
   T.jolt = 0; T.rattle = 0; T.impact = 0; T.hit = 0; updateHud();
 }
@@ -1776,7 +1824,7 @@ const DOG_KINDS = [
 ];
 for (const k of DOG_KINDS) k.tex = TL.load(k.file, t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = ANISO; });
 const DOG_COATS = ['#ffffff', '#ffffff', '#8a6a52', '#4a3c34', '#2c2624', '#d8c8b0', '#a07050'];
-const PACKS = [], PACK_N = 6; let dogTalkT = -99;
+const PACKS = [], PACK_N = 3; let dogTalkT = -99;
 function dogSpot(rMin, rMax, front) {
   // every 20 m along every road, the spots in range; up ahead of you first when asked
   const fx = Math.sin(T.h), fz = Math.cos(T.h), all = [], ahead = [];
@@ -1854,7 +1902,7 @@ function updateDogs(dt) {
       }
       d.near = Math.max(0, d.near - dt);
       if (rd < 1.9 && sp > 3 && d.near <= 0 && S.mode === 'drive') {
-        d.near = 2.5; T.v *= 0.82; buzz(45, 2); S.kick = Math.max(S.kick, 0.12); bark();
+        d.near = 2.5; T.v *= 0.97; buzz(45, 2); S.kick = Math.max(S.kick, 0.12); bark();
         const lat = rx * fz - rz * fx, s = lat >= 0 ? 1 : -1; d.x += fz * s * 1.6; d.z -= fx * s * 1.6;
         if (S.time - dogTalkT > 14) { dogTalkT = S.time; if (!react('dogs')) ipo(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'][Math.floor(Math.random() * 4)]); }
       }
@@ -1940,14 +1988,23 @@ function payCrew(dt) {
   S.walletPulse = .3; save(); updateHud();
 }
 // ======== crew fights: everybody in your truck against everybody in theirs ========
-// Each side has a team meter (everyone's health added up, so 4 guys beat 3 on paper) and each fighter has their own.
-// One pair at a time, in rotation: after every swing the next one up on each side steps in. Last team standing wins.
-// PUNCH on the right, hold BLOCK on the left. They wind up before they swing: block it, or hit them during the wind-up.
+// The fight itself is the Rebella Night Drive fight: side on, PUNCH, KICK, hold BLOCK, real pose art (art/fight/<id>/<pose>.webp).
+// On top of it, his crew rule: each side has a team meter (everyone's health added up, so 4 guys beat 3) and each fighter has their own.
+// One pair at a time, in rotation: after every swing they take, the next one up on each side steps in. Last team standing wins.
 let F = null;
-const FIGHTER_HP = 50;
+const FIGHTER_HP = 90, GOON_HP = 70;
+const POSES = await fetch('art/fight/poses.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const POSE_ALIAS = { walk: 'stance', hook: 'jab', rkick: 'kick', getup: 'stance' }, POSE_IMG = {};
+function poseImg(id, pose) {
+  const set = id && POSES[id]; if (!set) return null;
+  if (!set[pose]) pose = POSE_ALIAS[pose] || 'stance'; if (!set[pose]) return null;
+  const k = id + '/' + pose; if (!POSE_IMG[k]) { const im = new Image(); im.decoding = 'async'; im.src = 'art/fight/' + k + '.webp'; POSE_IMG[k] = im; }
+  const im = POSE_IMG[k]; return im.complete && im.naturalWidth ? im : null;
+}
+function preloadPoses(id) { const set = id && POSES[id]; if (set) for (const p in set) poseImg(id, p); }
 const darkHex = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-function fighterOf(id, extra = {}) { const c = CREWK[id]; return { id, name: c.name, color: c.color, img: crewImg[id], hp: FIGHTER_HP, max: FIGHTER_HP, ...extra }; }
-function goon(color, n, label) { return { id: null, name: label || 'GOON ' + n, color, img: null, sil: color, hp: Math.round(FIGHTER_HP * 0.8), max: Math.round(FIGHTER_HP * 0.8) }; }
+function fighterOf(id, extra = {}) { const c = CREWK[id]; preloadPoses(id); return { id, name: c.name, color: c.color, img: crewImg[id], hp: FIGHTER_HP, max: FIGHTER_HP, pose: 'stance', poseT: 0, ...extra }; }
+function goon(color, n, label) { return { id: null, name: label || 'GOON ' + n, color, img: null, sil: color, hp: GOON_HP, max: GOON_HP, pose: 'stance', poseT: 0 }; }
 function startFight(o) {
   if (S.mode !== 'drive' || F) return;
   const mine = ['jessie', ...S.riders.filter(id => CREWK[id])].map(id => fighterOf(id));
@@ -1969,50 +2026,68 @@ function startFight(o) {
   const rMe = 1 + Math.floor(Math.random() * 20), rThem = 1 + Math.floor(Math.random() * 20), meFirst = rMe + mine.length >= rThem + theirs.length;
   dm(pickL(DM.encounter) + ` You roll ${rMe}${mine.length > 1 ? ' +' + (mine.length - 1) : ''}, they roll ${rThem}${theirs.length > 1 ? ' +' + (theirs.length - 1) : ''}. ` + pickL(meFirst ? DM.first : DM.second));
   F = { roll: `🎲 ${rMe + mine.length - 1} vs ${rThem + theirs.length - 1}`, meFirst, mine, theirs, a: 0, b: 0, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null, after: o.after || null,
-    t: 0, st: 'intro', stT: 1.6, cool: 0, block: false, hitMe: 0, hitThem: 0, msg: `${mine.length} ON ${theirs.length}`, msgT: 1.5, speed: 0.85, end: null };
+    t: 0, st: 'intro', stT: 1.6, x: 0.30, fx: 0.72, hitCd: 0, foeT: meFirst ? 2.4 : 1.4, foeKind: 'punch', foeAnim: 0, myAnim: 0, combo: 0, foeCombo: 0, block: false, held: '',
+    msg: `${mine.length} ON ${theirs.length}`, msgT: 1.6, end: null, swapT: 0 };
   F.msg = `${mine.length} ON ${theirs.length} · ${F.roll}`;
-  if (!meFirst) F.stT = 0.7;
   if (S.cine) S.cine = null;
   T.v = 0; S.mode = 'fight'; releaseAll(); document.body.classList.add('fight');
-
+  beep(196, .18, 'square', .09); setTimeout(() => beep(147, .22, 'square', .09), 130);
   if (FILM.has('action/fight')) FILM.play('action/fight', 'FIGHT', name.toUpperCase());
 }
 function releaseAll() { wheelPointer = gasPointer = brakePointer = revPointer = null; P.targetSteer = P.gasTarget = P.brakeTarget = P.revTarget = 0; P.gas = P.brake = P.rev = 0; pointers.clear(); }
 const alive = team => team.filter(f => f.hp > 0);
 const teamHp = team => team.reduce((s, f) => s + Math.max(0, f.hp), 0), teamMax = team => team.reduce((s, f) => s + f.max, 0);
 function nextUp(team, i) { for (let k = 1; k <= team.length; k++) { const j = (i + k) % team.length; if (team[j].hp > 0) return j; } return i; }
-function rotate() { F.a = nextUp(F.mine, F.a); F.b = nextUp(F.theirs, F.b); }
-function fightPunch() {
-  if (!F || F.end || F.st === 'intro' || F.cool > 0) return;
-  const them = F.theirs[F.b]; F.cool = 0.26; let dmg = 7 + Math.random() * 4;
-  if (F.st === 'wind' && F.stT > 0.31) { F.cool = 0.6; dmg *= 0.5; F.msg = 'TOO EARLY'; F.msgT = 0.5; }
-  else if (F.st === 'wind') { dmg *= 1.6; F.msg = 'COUNTER!'; F.msgT = 0.6; F.st = 'idle'; F.stT = 0.9 + Math.random() * 0.6; }
-  else if (F.st === 'guard') { dmg = 1.5; F.msg = 'BLOCKED'; F.msgT = 0.4; }
-  them.hp = Math.max(0, them.hp - dmg); F.hitThem = 0.18; beep(140 + Math.random() * 40, .07, 'square', .07); buzz(30, 2);
-  if (them.hp <= 0) { F.msg = them.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; if (alive(F.theirs).length) { F.b = nextUp(F.theirs, F.b); F.st = 'intro'; F.stT = 0.8; } }
+function rotate() { const a = F.a, b = F.b; F.a = nextUp(F.mine, F.a); F.b = nextUp(F.theirs, F.b); if (F.a !== a || F.b !== b) { F.swapT = 0.35; F.x = 0.22; F.fx = 0.80; } }
+const setPose = (f, p, t) => { f.pose = p; f.poseT = t; };
+// PUNCH or KICK: step in and swing. Close enough and they might block; otherwise it lands.
+function fightHit(kind) {
+  if (!F || F.end || F.st === 'intro' || F.hitCd > 0) return;
+  const me = F.mine[F.a], them = F.theirs[F.b]; if (me.hp <= 0 || them.hp <= 0) return;
+  F.hitCd = kind === 'punch' ? 0.42 : 0.6; F.myAnim = kind === 'punch' ? 0.28 : 0.36; F.combo++;
+  setPose(me, kind === 'punch' ? (F.combo % 2 ? 'jab' : 'hook') : (F.combo % 2 ? 'kick' : 'rkick'), 0.34);
+  F.x = Math.min(F.x + 0.08, F.fx - 0.2);
+  if (Math.abs(F.fx - F.x) < 0.4) {
+    if (Math.random() < 0.26) { setPose(them, 'block', 0.38); F.fx = clamp(F.fx + 0.04, 0.55, 0.86); F.msg = 'BLOCKED'; F.msgT = 0.5; beep(320, .08, 'square', .05); }
+    else {
+      const dmg = kind === 'punch' ? 7 + Math.random() * 2 : 10 + Math.random() * 3;
+      them.hp = Math.max(0, them.hp - dmg); setPose(them, them.hp <= 0 ? 'down' : 'hit', them.hp <= 0 ? 9 : 0.32);
+      F.msg = (kind === 'punch' ? 'PUNCH ' : 'KICK ') + Math.round(dmg); F.msgT = 0.45; beep(kind === 'punch' ? 150 : 110, .1, 'square', .07); buzz(30, 2); S.kick = Math.max(S.kick, 0.1);
+      if (them.hp <= 0) { F.msg = them.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; if (alive(F.theirs).length) { F.b = nextUp(F.theirs, F.b); F.swapT = 0.6; F.fx = 0.84; F.foeT = Math.max(F.foeT, 1.2); } }
+    }
+  } else { F.msg = 'STEP IN'; F.msgT = 0.4; }
 }
+const fightPunch = () => fightHit('punch');
+// three big pads along the bottom, the same as Rebella: PUNCH, KICK, BLOCK
 function fightPointer(e, down) {
   if (!F) return;
   if (F.end) { if (down && F.end.t > 1.2) endFight(); return; }
-  if (e.clientX < VW * 0.5) F.block = down; else if (down) fightPunch();
+  if (!down) { if (e.pointerId === F.blockPtr) { F.block = false; F.blockPtr = null; } else F.held = ''; return; }
+  const L = layout(); if (e.clientY < L.dashTop - 10) return;
+  if (e.clientX < VW * 0.36) { F.held = 'punch'; fightHit('punch'); }
+  else if (e.clientX < VW * 0.68) { F.held = 'kick'; fightHit('kick'); }
+  else { F.block = true; F.blockPtr = e.pointerId; }
 }
 function updateFight(dt) {
   if (!F) return;
-  F.t += dt; F.cool = Math.max(0, F.cool - dt); F.hitMe = Math.max(0, F.hitMe - dt); F.hitThem = Math.max(0, F.hitThem - dt); F.msgT = Math.max(0, F.msgT - dt);
+  F.t += dt; F.msgT = Math.max(0, F.msgT - dt); F.hitCd = Math.max(0, F.hitCd - dt); F.myAnim = Math.max(0, F.myAnim - dt); F.foeAnim = Math.max(0, F.foeAnim - dt); F.swapT = Math.max(0, F.swapT - dt);
+  for (const f of [...F.mine, ...F.theirs]) { f.poseT = Math.max(0, f.poseT - dt); if (f.hp <= 0) f.pose = 'down'; else if (f.poseT <= 0) f.pose = Math.floor(F.t * 2.2) % 2 ? 'stance' : 'walk'; }
+  const me = F.mine[F.a]; if (F.block && me.hp > 0 && me.poseT <= 0) me.pose = 'block';
   if (F.end) { F.end.t += dt; if (F.end.t > 6) endFight(); return; }
-  F.stT -= dt * F.speed;
-  if (F.stT <= 0) {
-    if (F.st === 'intro' || F.st === 'idle') { if (Math.random() < 0.72) { F.st = 'wind'; F.stT = 0.62; } else { F.st = 'guard'; F.stT = 0.7; } }
-    else if (F.st === 'guard') { F.st = 'idle'; F.stT = 0.5 + Math.random() * 0.8; }
-    else if (F.st === 'wind') {
-      const me = F.mine[F.a];
-      if (F.block) { me.hp = Math.max(0, me.hp - 3); F.msg = 'BLOCKED'; F.msgT = 0.5; beep(300, .05, 'triangle', .05); }
-      else { me.hp = Math.max(0, me.hp - (11 + Math.random() * 6)); F.hitMe = 0.25; F.msg = 'OOF'; F.msgT = 0.45; buzz(90, 3, [60, 30, 60]); beep(80, .12, 'sawtooth', .08); }
-      if (me.hp <= 0) { F.msg = me.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; }
-      // tag out: the next one up on each side steps in
-      if (alive(F.mine).length && alive(F.theirs).length) rotate();
-      F.st = 'idle'; F.stT = 0.7 + Math.random() * 0.9;
-    }
+  if (F.st === 'intro') { F.stT -= dt; if (F.stT <= 0) F.st = 'fight'; return; }
+  F.x = F.x + (0.34 - F.x) * Math.min(1, dt * 2.2); F.fx = F.fx + (0.68 + Math.sin(F.t * 1.6) * 0.035 - F.fx) * Math.min(1, dt * 2.5);
+  F.foeT -= dt;
+  if (F.foeT < 0) {
+    const them = F.theirs[F.b];
+    F.foeT = 1.5 + Math.random() * 0.9; F.foeAnim = 0.36; F.foeKind = Math.random() < 0.5 ? 'punch' : 'kick'; F.foeCombo++;
+    setPose(them, F.foeKind === 'punch' ? (F.foeCombo % 2 ? 'jab' : 'hook') : (F.foeCombo % 2 ? 'kick' : 'rkick'), 0.36);
+    const raw = (them.id ? 12 : 10) + (F.foeKind === 'kick' ? 3 : 0) + Math.random() * 3, dmg = F.block ? Math.max(1, raw * 0.22) : raw;
+    me.hp = Math.max(0, me.hp - dmg);
+    if (F.block) { F.msg = 'BLOCKED'; F.msgT = 0.5; beep(300, .05, 'triangle', .05); }
+    else { setPose(me, me.hp <= 0 ? 'down' : 'hit', me.hp <= 0 ? 9 : 0.32); F.msg = 'OOF'; F.msgT = 0.45; buzz(90, 3, [60, 30, 60]); beep(120, .1, 'square', .06); }
+    if (me.hp <= 0) { F.msg = me.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; }
+    // tag out: the next one up on each side steps in
+    if (alive(F.mine).length && alive(F.theirs).length) setTimeout(() => { if (F && !F.end) rotate(); }, 380);
   }
   if (!alive(F.theirs).length) fightOver(true); else if (!alive(F.mine).length) fightOver(false);
 }
@@ -2044,33 +2119,40 @@ function endFight() {
 const silCache = {};
 function silhouette(color) {
   if (silCache[color]) return silCache[color];
-  const src = crewImg.jessie; if (!src || !src.naturalWidth) return null;
+  const src = poseImg('jessie', 'stance') || crewImg.jessie; if (!src || !src.naturalWidth) return null;
   const c = document.createElement('canvas'); c.width = src.naturalWidth; c.height = src.naturalHeight; const g = c.getContext('2d');
   g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = darkHex(color, 0.3); g.fillRect(0, 0, c.width, c.height);
   g.globalCompositeOperation = 'source-atop'; const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, color + '77'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
   return (silCache[color] = c);
 }
-function fighterPic(f) { return f.img && f.img.naturalWidth ? f.img : silhouette(f.sil || f.color); }
-function drawFighter(f, x, y, h, flip, hit, lunge, active) {
-  const im = fighterPic(f); if (!im) return;
-  const w = h * (im.naturalWidth || im.width) / (im.naturalHeight || im.height);
-  ctx.save(); ctx.globalAlpha = f.hp > 0 ? (active ? 1 : 0.55) : 0.18;
-  ctx.translate(x + lunge * flip, y + (hit ? (Math.random() - .5) * 8 : 0)); ctx.scale(flip, 1); if (hit) ctx.rotate(-0.08); if (f.hp <= 0) ctx.rotate(-1.3 * flip * flip);
-  ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+// a fighter, side on: their own pose art when they have it, their crew art or a shadow goon when not
+function drawFighter(f, x, ground, h, flip, alpha) {
+  const g = ctx, posed = poseImg(f.id, f.pose) || poseImg(f.id, 'stance');
+  let im = posed, lean = 0, drop = 0;
+  if (!im) { im = f.img && f.img.naturalWidth ? f.img : silhouette(f.sil || f.color); if (!im) return;
+    lean = f.pose === 'hit' ? -0.12 : f.pose === 'jab' || f.pose === 'hook' ? 0.1 : f.pose === 'kick' || f.pose === 'rkick' ? 0.16 : f.pose === 'block' ? -0.05 : 0;
+    if (f.hp <= 0) { lean = -1.35; drop = h * 0.1; } }
+  const ih = im.naturalHeight || im.height, iw = im.naturalWidth || im.width, hh = posed ? h * ih / 440 : h, w = hh * iw / ih;
+  g.save(); g.globalAlpha = alpha; g.translate(x, ground + drop); if (flip) g.scale(-1, 1);
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.ellipse(0, 4, w * 0.34, 9, 0, 0, 7); g.fill();
+  g.save(); g.globalAlpha = alpha * 0.18; g.scale(1, -0.5); g.translate(0, -8); g.drawImage(im, -w / 2, -hh, w, hh); g.restore();
+  if (lean) g.rotate(lean);
+  g.drawImage(im, -w / 2, -hh, w, hh);
+  if (f.pose === 'block' && !posed) { g.strokeStyle = 'rgba(125,211,252,.75)'; g.lineWidth = 5; g.beginPath(); g.arc(w * 0.2, -hh * 0.6, hh * 0.3, -1.15, 1.15); g.stroke(); }
+  g.restore();
 }
 function drawFight() {
-  const f = F; if (!f) return; const g = ctx;
-  g.fillStyle = 'rgba(4,8,4,.78)'; g.fillRect(0, 0, VW, VH);
-  const gr = g.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, VW); gr.addColorStop(0, f.color + '55'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  const f = F; if (!f) return; const g = ctx, L = layout();
+  g.fillStyle = 'rgba(4,8,4,.62)'; g.fillRect(0, 0, VW, VH);
+  const gr = g.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, VW); gr.addColorStop(0, f.color + '44'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
   const top = Math.max(18, VH * 0.05), half = VW / 2 - 22;
-  // team meters
+  // team meters, and everybody's own meter under them, the one fighting now lit up
   const bar = (x, w, v, max, col, label, right, y, hgt) => {
     g.fillStyle = 'rgba(255,255,255,.15)'; rr(x, y, w, hgt, hgt / 2); g.fill(); g.fillStyle = col; rr(right ? x + w * (1 - v / max) : x, y, Math.max(0, w * v / max), hgt, hgt / 2); g.fill();
     if (label) { g.fillStyle = '#fff'; g.font = '900 13px system-ui'; g.textAlign = right ? 'right' : 'left'; g.fillText(label, right ? x + w : x, y - 5); }
   };
   bar(12, half, teamHp(f.mine), teamMax(f.mine), '#4ade80', 'YOUR CREW · ' + alive(f.mine).length + '/' + f.mine.length, false, top + 8, 16);
   bar(VW / 2 + 10, half, teamHp(f.theirs), teamMax(f.theirs), f.color, f.name.toUpperCase() + ' · ' + alive(f.theirs).length + '/' + f.theirs.length, true, top + 8, 16);
-  // everybody's own meter under the team meter, the one fighting now lit up
   const row = (team, x0, right, act) => team.forEach((m, i) => {
     const y = top + 36 + i * 20, w = half;
     g.globalAlpha = m.hp > 0 ? (i === act ? 1 : 0.6) : 0.3;
@@ -2080,17 +2162,14 @@ function drawFight() {
     g.globalAlpha = 1;
   });
   row(f.mine, 12, false, f.a); row(f.theirs, VW / 2 + 10, true, f.b);
-  const L = layout(), floor = L.dashTop - 24, h = Math.min(L.dashTop * 0.5, VW * 0.62);
-  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(VW / 2, floor + 4, VW * 0.46, 12, 0, 0, 7); g.fill();
-  // the ones waiting their turn stand behind
-  f.mine.forEach((m, i) => { if (i !== f.a) drawFighter(m, VW * 0.08 + i * 18, floor - 10, h * 0.62, 1, false, 0, false); });
-  f.theirs.forEach((m, i) => { if (i !== f.b) drawFighter(m, VW * 0.92 - i * 18, floor - 10, h * 0.62, -1, false, 0, false); });
-  const wind = f.st === 'wind', guard = f.st === 'guard';
-  drawFighter(f.mine[f.a], VW * 0.3, floor, h, 1, f.hitMe > 0, f.cool > 0.12 ? 22 : 0, true);
-  drawFighter(f.theirs[f.b], VW * 0.7, floor, h, -1, f.hitThem > 0, wind ? 8 * Math.sin(f.t * 30) : 0, true);
-  if (wind) { g.fillStyle = '#ef4444'; g.font = '900 56px Impact, system-ui'; g.textAlign = 'center'; g.fillText('!', VW * 0.7, floor - h - 4); }
-  if (guard) { g.strokeStyle = 'rgba(147,197,253,.85)'; g.lineWidth = 5; g.beginPath(); g.arc(VW * 0.7, floor - h * 0.6, h * 0.3, 0, 7); g.stroke(); }
-  if (f.block) { g.strokeStyle = 'rgba(134,239,172,.9)'; g.lineWidth = 5; g.beginPath(); g.arc(VW * 0.3, floor - h * 0.6, h * 0.3, 0, 7); g.stroke(); }
+  const ground = L.dashTop - 30, h = clamp(L.dashTop * 0.46, 200, 380);
+  g.strokeStyle = 'rgba(251,191,36,.55)'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, ground + 2); g.lineTo(VW, ground + 2); g.stroke();
+  // the ones waiting their turn stand back
+  f.mine.forEach((m, i) => { if (i !== f.a) drawFighter(m, VW * (0.06 + i * 0.05), ground - 6, h * 0.6, false, m.hp > 0 ? 0.5 : 0.2); });
+  f.theirs.forEach((m, i) => { if (i !== f.b) drawFighter(m, VW * (0.94 - i * 0.05), ground - 6, h * 0.6, true, m.hp > 0 ? 0.5 : 0.2); });
+  const sw = f.swapT > 0 ? 0.6 : 1;
+  drawFighter(f.mine[f.a], VW * f.x, ground, h, false, sw);
+  const them = f.theirs[f.b]; drawFighter(them, VW * f.fx, ground, h * (them.id === 'tank' ? 1.12 : 1), true, sw);
   g.textAlign = 'center';
   const msgY = top + 52 + Math.max(f.mine.length, f.theirs.length) * 20;
   if (f.end) {
@@ -2101,13 +2180,13 @@ function drawFight() {
     return;
   }
   if (f.msgT > 0 || f.st === 'intro') { g.globalAlpha = f.st === 'intro' ? 1 : clamp(f.msgT * 3, 0, 1); g.fillStyle = '#fde68a'; g.font = `900 ${clamp(VW * 0.07, 22, 34)}px Impact, system-ui`; g.fillText(f.msg, VW / 2, msgY + 24); g.globalAlpha = 1; }
-  const ph = VH - L.dashTop - 16, py = L.dashTop + 8;
-  const pad = (x, w, on, col, label, sub) => { g.fillStyle = on ? col : 'rgba(20,28,18,.92)'; rr(x, py, w, ph, 16); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `900 ${clamp(VW * 0.06, 20, 30)}px system-ui`; g.fillText(label, x + w / 2, py + ph / 2 + 4); g.font = '800 10px system-ui'; g.fillStyle = '#e8e2cf'; g.fillText(sub, x + w / 2, py + ph / 2 + 24, w - 10); };
-  pad(10, VW / 2 - 15, f.block, '#3b82f6', 'BLOCK', 'HOLD WHEN THEY WIND UP');
-  pad(VW / 2 + 5, VW / 2 - 15, f.cool > 0.12, '#ef4444', 'PUNCH', 'TAP FAST, HIT THE WIND UP');
+  // PUNCH, KICK, BLOCK pads
+  const py = L.dashTop + 8, ph = VH - py - 12;
+  [['PUNCH', 10, VW * 0.36 - 15, '#b45309', f.held === 'punch'], ['KICK', VW * 0.36 + 5, VW * 0.32 - 10, '#be123c', f.held === 'kick'], ['BLOCK', VW * 0.68 + 5, VW * 0.32 - 15, '#1d4ed8', f.block]].forEach(([label, x, w, c, on]) => {
+    g.fillStyle = on ? '#fde68a' : c; rr(x, py, w, ph, 18); g.fill(); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = on ? '#111' : '#fff'; g.font = `900 ${clamp(VW * 0.06, 20, 30)}px system-ui`; g.fillText(label, x + w / 2, py + ph / 2 + 10);
+  });
 }
-
 // Pac-Man: four jackers patrol Eden Roc. They take turns scattering and hunting, each with its own way of cutting you off.
 const GHOST_DEFS = [
   { name: 'Red Jacker', color: '#ef4444', aim: 'you' }, { name: 'Pink Jacker', color: '#f472b6', aim: 'ahead' },
@@ -2269,7 +2348,7 @@ function snapshot() { return { kdu: S.kdu, deliveries: S.deliveries, jobStep: S.
 let last = performance.now(), frame = 0, edgeT = -99;
 function tick(now) {
   requestAnimationFrame(tick);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; frame++; S.time += dt;
+  const dt = Math.min(0.1, (now - last) / 1000); // up to 10 fps still plays at full speed on a slow phone last = now; frame++; S.time += dt;
   if (!building && (!win || Math.hypot(T.x - win.cx, T.z - win.cz) > 230)) {
     const fx = Math.sin(T.h), fz = Math.cos(T.h), ahead = 120 * Math.min(1, Math.abs(T.v) / 10);
     building = W.buildWindow(T.x + fx * ahead, T.z + fz * ahead, QUALITY);
@@ -2284,6 +2363,7 @@ function tick(now) {
   const dtS = dt * (S.cine ? S.cine.slow : 1);
   if (S.cine) { S.cine.t += dt; if (S.cine.t >= S.cine.dur) endCine(); }
   if (S.mode === 'fight') updateFight(dt);
+  updateCtl(dt);
   if (S.mode === 'drive' && win) {
     updateControls(dt);
     T.step(dtS, { steer: P.steer, gas: P.gas, brake: P.brake, rev: P.rev, auto: true }, win);
@@ -2355,4 +2435,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { fightHit, fightNearest, cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };

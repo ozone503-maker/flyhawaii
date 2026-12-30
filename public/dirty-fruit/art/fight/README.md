@@ -1,0 +1,1 @@
+Side-on fight poses (stance, jab, kick, block, hit, down; Rich has more), copied from the Rebella Night Drive fight (ozone503-maker/rebella-night-drive, sprite-data). ozone is saved as jessie. poses.json lists width and height for each.

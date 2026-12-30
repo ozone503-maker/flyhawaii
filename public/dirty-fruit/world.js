@@ -511,7 +511,7 @@ export function* buildWindow(cx, cz, quality = 1) {
           if (h4 < 0.09) {
             const n = 1 + Math.floor(h1 * 3);
             for (let q = 0; q < n; q++) {
-              const off = hw + SH - 1.2 + 1.6 * hash2(idx + q, ri + 3 * q), along = (q - 1) * (1.2 + h2), x = px - tz * sd * off + tx * along, z = pz + tx * sd * off + tz * along;
+              const off = hw + SH + 0.4 + 1.6 * hash2(idx + q, ri + 3 * q), along = (q - 1) * (1.2 + h2), x = px - tz * sd * off + tx * along, z = pz + tx * sd * off + tz * along;
               if (clearingAt(x, z) > 0.5 || !freeAt(x, z, SH - 2) || inGap(x, z, 4)) continue;
               const sc = 0.45 + 0.75 * hash2(q * 5 + idx, ri + 1);
               BOULDERS.push(x, terrainY(x, z) - sc * 0.25, z, sc, hash2(idx, q + sd) * 6.28);
@@ -519,7 +519,7 @@ export function* buildWindow(cx, cz, quality = 1) {
             }
           }
           if (h3 < (big ? 0.012 : 0.034)) {
-            const off = hw + SH - 1.4 + 1.4 * h1, x = px - tz * sd * off, z = pz + tx * sd * off;
+            const off = hw + SH + 0.2 + 1.4 * h1, x = px - tz * sd * off, z = pz + tx * sd * off;
             if (clearingAt(x, z) < 0.5 && freeAt(x, z, SH - 2.2) && !inGap(x, z, 7)) {
               WRECK.push(x, terrainY(x, z) - 0.22, z, 0.92 + 0.16 * h2, h2 < 0.5 ? -1 : 1, Math.floor(hash2(ri + 7, idx) * 7));
               obst.push(x, z, 1.7);
@@ -537,7 +537,7 @@ export function* buildWindow(cx, cz, quality = 1) {
       for (; pacc < L; pacc += 42) {
         const px = a.x + tx * pacc, pz = a.z + tz * pacc;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > (SR + 120) ** 2) { if (run.length > 4) POLES.push(run.splice(0)); else run.length = 0; continue; }
-        let off = hw + SH - 0.6, x = px - tz * ps * off, z = pz + tx * ps * off;
+        let off = hw + SH + 0.4, x = px - tz * ps * off, z = pz + tx * ps * off;
         if (inGap(x, z, 3.2)) { off += 4; x = px - tz * ps * off; z = pz + tx * ps * off; }
         if (!freeAt(x, z, 1.5)) continue;
         run.push(x, terrainY(x, z), z, Math.atan2(tx, tz)); obst.push(x, z, 0.25);
@@ -622,8 +622,8 @@ export class Truck {
     let a = 0;
     if (grounded) {
       if (inp.auto) {
-        const vtop = info.type === 'P' || info.type === 'T' ? 56 : onRoad ? (info.paved ? 48 : 42) : 16;
-        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 17 * Math.max(0, 1 - this.v / vtop) ** 0.7;
+        const vtop = info.type === 'P' || info.type === 'T' ? 70 : onRoad ? (info.paved ? 62 : 55) : 18;
+        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 26 * Math.max(0, 1 - this.v / vtop) ** 0.6;
         else if (inp.rev > .03) a = this.v > 0.3 ? -inp.rev * 12 : -inp.rev * 5 * Math.max(0, 1 + this.v / 10);
         if (inp.brake > .03) a += -Math.sign(this.v) * inp.brake * (9 + Math.abs(this.v) * 0.3);
       } else if (inp.gear) {
@@ -658,8 +658,10 @@ export class Truck {
             const dx = px - ox, dz = pz - oz, d = Math.hypot(dx, dz);
             if (d < orr && d > 0.001) {
               nx += dx / d * (orr - d); nz += dz / d * (orr - d);
-              if (Math.abs(this.v) > 2) this.hit = Math.max(this.hit, Math.abs(this.v));
-              this.v *= -0.25;
+              // glancing off something on the shoulder just scrubs a little speed; only a head-on hit stops you
+              const headOn = -(dx / d * Math.sin(this.h) + dz / d * Math.cos(this.h)) * Math.sign(this.v || 1);
+              if (headOn > 0.6) { if (Math.abs(this.v) > 2) this.hit = Math.max(this.hit, Math.abs(this.v)); this.v *= -0.25; }
+              else this.v *= 0.97;
             }
           }
         }
