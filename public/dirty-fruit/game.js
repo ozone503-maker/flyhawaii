@@ -8,8 +8,9 @@ import { initTrade } from './tradeui.js';
 import { dropIn } from './models.js';
 import { buildGraph, route, makeRunner, stepRunner } from './rivals.js';
 import { say } from './data/dialog.js';
-import { ROAD_NUMBERS } from './bosses.js';
+import { ROAD_NUMBERS, seatsFor } from './bosses.js';
 import { initFilm } from './film.js';
+import { CAR, BANTER, DM } from './data/car.js';
 import { trunkCount, makeNews, ITEM } from './trade.js';
 
 const $ = id => document.getElementById(id);
@@ -740,7 +741,7 @@ function cat(color) {
 }
 const LM = {}, LMK = Object.fromEntries(W.LANDMARKS.map(l => [l.id, l]));
 const CREWK = Object.fromEntries(W.CREW.map(c => [c.id, c]));
-const crewImg = {}; W.CREW.forEach(c => { const im = new Image(); im.src = 'art/crew/' + c.id + '.webp'; crewImg[c.id] = im; });
+const crewImg = {}; W.CREW.forEach(c => { const im = new Image(); im.src = 'art/crew/' + c.id + '.webp'; crewImg[c.id] = im; im.addEventListener('load', () => { if (c.id === 'jessie' || S.riders.includes(c.id)) drawCrewWin(); }); });
 function crewFigure(id, hgt = 1.9) { // the fighter art standing in the yard, always facing you
   const mat = new THREE.SpriteMaterial({ map: TL.load('art/crew/' + id + '.webp', t => { t.colorSpace = THREE.SRGBColorSpace; const im = t.image; if (im && im.height) spr.scale.set(hgt * im.width / im.height, hgt, 1); }), transparent: true, alphaTest: 0.08 });
   const spr = new THREE.Sprite(mat); spr.center.set(0.5, 0); spr.scale.set(hgt * 0.58, hgt, 1);
@@ -969,13 +970,14 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const GEAR_TOP = W.GEAR_TOP, MPH_PER_UNIT = 52;
+const _cw = document.createElement('style'); _cw.textContent = `#crewWin{position:absolute;left:10px;top:calc(max(8px,env(safe-area-inset-top)) + 112px);z-index:3;background:rgba(8,12,8,.78);border:1px solid rgba(251,191,36,.55);border-radius:12px;padding:5px 7px;display:flex;flex-direction:column;gap:3px;pointer-events:none;max-width:118px}#crewWin b{font:900 9px system-ui;letter-spacing:.12em;color:#fde68a}#crewWin span{display:flex;align-items:center;gap:6px;border-left:3px solid;padding-left:4px;border-radius:4px;transition:background .2s}#crewWin span.talk{background:rgba(253,230,138,.25)}#crewWin i{width:24px;height:24px;border-radius:50%;background:center 15%/cover no-repeat;flex:none;font:900 13px system-ui;color:#10170f;display:flex;align-items:center;justify-content:center;font-style:normal}#crewWin em{font:800 11px system-ui;color:#fff;font-style:normal}#crewWin small{font:800 8px system-ui;color:#a8a28f}body.cine #crewWin,body.fight #crewWin{opacity:0}`; document.head.appendChild(_cw);
 const TRIM = ['#d4232a', '#fbbf24', '#4ade80']; // lehua red, gold, fern green
 
 const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, kick: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
 const P = { steer: 0, targetSteer: 0, wheel: 0, gear: 1, rpm: .18, gas: 0, gasTarget: 0, brake: 0, brakeTarget: 0, rev: 0, revTarget: 0 };
-try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; S.chapter = sv.chapter || 0; S.met = sv.met || []; S.deals = sv.deals || 0; S.dealsAt = sv.dealsAt || 0; } catch (e) { S.kdu = 150; }
-S.chapter = S.chapter || 0; S.met = S.met || []; S.deals = S.deals || 0; S.dealsAt = S.dealsAt || 0;
-function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt })); } catch (e) { } }
+try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; S.riders = (sv.riders || []).slice(0, 2); S.chapter = sv.chapter || 0; S.met = sv.met || []; S.deals = sv.deals || 0; S.dealsAt = sv.dealsAt || 0; } catch (e) { S.kdu = 150; }
+S.chapter = S.chapter || 0; S.met = S.met || []; S.riders = S.riders || []; S.deals = S.deals || 0; S.dealsAt = S.dealsAt || 0;
+function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), riders: S.riders, chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt })); } catch (e) { } }
 let floaters = [], cleanT = 0, shiftPromptT = 0, shiftCooldown = 0, arrivalBanner = { text: '', sub: '', color: '#4ade80', t: 0 };
 const GFX = { drops: Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), r: rnd(2, 6), v: rnd(.02, .08) })) };
 
@@ -1024,12 +1026,44 @@ $('sound').onclick = e => { e.stopPropagation(); S.sound = !S.sound; $('sound').
 
 // ---- crew line (Night Driver's Ruch slot, filled by Ipo) ----
 function ipo(text) { $('ipoText').textContent = 'Ipo: ' + text; }
+// ---- who's in the truck: a little window with their faces, and the talk in the cab ----
+const pickL = a => a[Math.floor(Math.random() * a.length)];
+let talkingId = null, talkingT = 0, carTalkT = 12, banterQ = [];
+function talk(id, line) { if (!line || !CREWK[id]) return; $('ipoText').textContent = CREWK[id].name + ': ' + line; talkingId = id; talkingT = 3.2; drawCrewWin(); }
+function dm(text) { $('ipoText').textContent = '🎲 DM: ' + text; talkingId = null; drawCrewWin(); }
+// somebody in the truck reacts to what just happened (riders first, Jessie when riding alone)
+function react(moment, chance = 1) {
+  if (Math.random() > chance) return false;
+  const pool = S.riders.filter(id => CAR[id] && CAR[id][moment]);
+  const id = pool.length ? pickL(pool) : (CAR.jessie[moment] && !S.riders.length && Math.random() < 0.5 ? 'jessie' : null);
+  if (!id) return false; talk(id, pickL(CAR[id][moment])); return true;
+}
+function crewWin() {
+  let el = $('crewWin'); if (el) return el;
+  el = document.createElement('div'); el.id = 'crewWin'; $('wrap').appendChild(el); return el;
+}
+function drawCrewWin() {
+  const el = crewWin(), ids = ['jessie', ...S.riders];
+  el.innerHTML = `<b>IN THE TRUCK ${ids.length}/3</b>` + ids.map(id => { const c = CREWK[id], im = crewImg[id], ok = im && im.complete && im.naturalWidth;
+    return `<span class="${id === talkingId ? 'talk' : ''}" style="border-color:${c.color}">${ok ? `<i style="background-image:url(${im.src});background-color:${c.color}"></i>` : `<i style="background-color:${c.color}">${c.name[0]}</i>`}<em>${c.name}</em></span>`; }).join('')
+    + (ids.length < 3 ? '<small>HIRE AT A CREW DRIVEWAY</small>' : '');
+}
+function updateCarTalk(dt) {
+  if (talkingT > 0) { talkingT -= dt; if (talkingT <= 0) { talkingId = null; drawCrewWin(); } }
+  if (banterQ.length) { banterQ[0].t -= dt; if (banterQ[0].t <= 0) { const b = banterQ.shift(); const [nm, ...rest] = b.line.split(': '); const id = W.CREW.find(c => c.name === nm)?.id; if (id) talk(id, rest.join(': ')); else $('ipoText').textContent = b.line; } return; }
+  carTalkT -= dt; if (carTalkT > 0) return;
+  carTalkT = S.riders.length ? 14 + Math.random() * 12 : 40 + Math.random() * 30;
+  const inTruck = new Set(['jessie', ...S.riders]);
+  const pairs = BANTER.filter(([a, b]) => inTruck.has(a) && inTruck.has(b) && (a !== 'jessie' || b !== 'jessie'));
+  if (pairs.length && Math.random() < 0.45) { const [pa, pb, lines] = pickL(pairs); punch('banter-' + pa + '-' + pb, { sub: (CREWK[pa]?.name + ' AND ' + CREWK[pb]?.name).toUpperCase() }); banterQ = lines.map((line, i) => ({ line, t: i ? 2.8 : 0 })); return; }
+  react('idle');
+}
 
 // ---- HUD ----
 function updateHud() {
   $('smooth').textContent = 'SMOOTH ' + S.smooth;
   updateTirePill();
-  $('cargo').textContent = (() => { const n = trunkCount(S.trunk || {}); return n ? 'TRUNK ' + n : 'TRUNK EMPTY'; })();
+  $('cargo').textContent = (() => { const n = trunkCount(S.trunk || {}); return (n ? 'TRUNK ' + n : 'TRUNK EMPTY'); })();
   $('wallet').textContent = 'ON YOU ' + Math.round(S.kdu) + ' KDU · STASH ' + Math.round(S.stash);
 }
 const TIRE_NAMES = ['front left', 'front right', 'back left', 'back right'];
@@ -1087,10 +1121,10 @@ function nextJob(announce = true) {
 function storyEvent(k, a) {
   if (k === 'meet' && a && a.who && known(a.who) && !S.met.includes(a.who)) { S.met.push(a.who); if (CH().crew.every(id => S.met.includes(id))) S.dealsAt = S.deals; save(); nextJob(false); }
   if (k === 'deal') {
-    S.deals++;
+    S.deals++; react('deal', 0.5);
     if (S.chapter < STORY.length && CH().crew.every(id => S.met.includes(id)) && S.deals - S.dealsAt >= CH().deals) {
       S.chapter++; S.dealsAt = S.deals; chime(true); save();
-      if (S.chapter < STORY.length) { const ch = CH(); ipo(ch.intro); refreshKnown(); nextJob(false); showArrival(ch.title, 'New crew on the map: ' + ch.crew.map(id => CREWK[id].name).join(', '), '#fde68a', 5); }
+      if (S.chapter < STORY.length) { const ch = CH(); ipo(ch.intro); punch('chapter-' + (S.chapter + 1), { title: ch.title, sub: 'NEW CREW ON THE MAP', color: '#fde68a', force: true }); setTimeout(() => dm(pickL(DM.chapter)), 6000); refreshKnown(); nextJob(false); showArrival(ch.title, 'New crew on the map: ' + ch.crew.map(id => CREWK[id].name).join(', '), '#fde68a', 5); }
       else { refreshKnown(); nextJob(true); }
     } else nextJob(false);
   }
@@ -1118,12 +1152,14 @@ function shift(dir, auto) {
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
+  if (S.mode === 'fight') { if (F && F.end && F.end.t > 1.2) endFight(); else if (k === ' ' || k === 'j' || k === 'arrowup') fightPunch(); else if ((k === 'k' || k === 'shift' || k === 'arrowdown') && F) F.block = true; e.preventDefault(); return; }
   if (k === 'c') cycleCam(); if (k === 'm') toggleMap(); if (k === 't') resetToRoad();
   if (['arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
 });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (F && (k === 'k' || k === 'shift' || k === 'arrowdown')) F.block = false; });
 dash.addEventListener('pointerdown', e => {
   audioStart();
+  if (S.mode === 'fight') { fightPointer(e, true); return; }
   if (S.mode !== 'drive') return;
   try { dash.setPointerCapture(e.pointerId); } catch (x) { }
   const x = e.clientX, y = e.clientY, L = layout(); pointers.set(e.pointerId, { x, y });
@@ -1144,6 +1180,7 @@ dash.addEventListener('pointermove', e => {
   if (revPointer && e.pointerId === revPointer.id) P.revTarget = clamp(.55 + .45 * ((e.clientY - L.pedalY) / L.pedalH), .55, 1);
 });
 function endPointer(e) {
+  if (S.mode === 'fight') fightPointer(e, false);
   pointers.delete(e.pointerId);
   if (wheelPointer && e.pointerId === wheelPointer.id) { wheelPointer = null; P.targetSteer = 0; }
   if (shiftStart && e.pointerId === shiftStart.id) shiftStart = null;
@@ -1275,6 +1312,7 @@ function drawOverlay(d) {
   ctx.clearRect(0, 0, VW, VH);
   ctx.save(); if (S.shake > 0) ctx.translate(rnd(-S.shake, S.shake), rnd(-S.shake, S.shake));
   drawVignette(); drawLens();
+  if (S.mode === 'fight') { ctx.restore(); drawFight(); return; }
   if (S.mode === 'drive') { if (!S.cine) { drawCompass(); drawArrivalBanner(); } drawCockpit(); }
   floaters.forEach(f => { ctx.globalAlpha = clamp(f.t, 0, 1); ctx.fillStyle = f.color; ctx.font = '900 19px system-ui'; ctx.textAlign = 'center'; ctx.shadowColor = '#000'; ctx.shadowBlur = 8; ctx.fillText(f.text, f.x, f.y); });
   ctx.globalAlpha = 1; ctx.shadowBlur = 0; ctx.restore();
@@ -1341,7 +1379,7 @@ for (let i = 0; i < rainN; i++) { const x = (rand() - .5) * 70, y = rand() * 40,
 rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
 const rainMesh = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xc8d2d8, transparent: true, opacity: 0.4 }));
 rainMesh.frustumCulled = false; scene.add(rainMesh);
-$('rain').onclick = e => { e.stopPropagation(); S.rain = !S.rain; $('rain').textContent = S.rain ? 'RAIN ON' : 'RAIN OFF'; rainMesh.visible = S.rain; setWet(S.rain); };
+$('rain').onclick = e => { e.stopPropagation(); S.rain = !S.rain; $('rain').textContent = S.rain ? 'RAIN ON' : 'RAIN OFF'; rainMesh.visible = S.rain; setWet(S.rain); if (S.rain) react('rain'); };
 rainMesh.visible = S.rain;
 // keep it smooth: drop the render resolution step by step if the phone can't hold about 40 fps
 let frameAcc = 0, frameN = 0;
@@ -1495,7 +1533,7 @@ function handleArrival(dt) { const t = arrowTarget(); return t ? Math.hypot(T.x 
 // The road in your hands: the phone buzzes on every pothole, gravel rattle, bump and crash (Android vibrates;
 // iPhone browsers ignore it), and the camera and truck kick by the same amount.
 const canBuzz = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
-let buzzUntil = 0, buzzLvl = 0, gravelT = 0;
+let holeTalkT = -99, holeCutT = -99, buzzUntil = 0, buzzLvl = 0, gravelT = 0;
 function buzz(ms, lvl, pattern) {
   const t = performance.now();
   if (t < buzzUntil && lvl <= buzzLvl) return;
@@ -1509,6 +1547,7 @@ function feelRoad(dt) {
     const k = Math.min(1, (hit - 3) / 9);
     buzz(160 + k * 260, 4, [90 + k * 160, 40, 60 + k * 120, 30, 40]); S.kick = Math.max(S.kick, 0.35 + k * 0.45);
   } else if (imp > 2.2 || jolt > 70) {             // landing hard, or a deep pothole
+    if (S.time - holeTalkT > 9) { holeTalkT = S.time; react('pothole', 0.7); if (imp > 4.5 && S.time - holeCutT > 60) { holeCutT = S.time; punch('pothole', { title: 'POTHOLE', color: '#fca5a5' }); } }
     const k = Math.min(1, Math.max((imp - 2.2) / 4, (jolt - 70) / 90));
     buzz(70 + k * 110, 3); S.kick = Math.max(S.kick, 0.18 + k * 0.25);
   } else if (jolt > 38) {                          // pothole or a heave in the road
@@ -1545,7 +1584,7 @@ function damage(dt) {
 
 // ---- main loop ----
 let T = new W.Truck(W.START.x, W.START.z, W.START.h);
-const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id) });
+const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2 });
 // ---- the crew out driving Eden Roc: their trucks on the real roads, as real photos turned to the side you see them from ----
 const CAR_VIEWS = {
   rear: { file: 'art/photo/truck-rear.webp', w: 2.3, h: 2.3 * 422 / 768 * 1.35 },
@@ -1608,7 +1647,7 @@ function bumpPlayer(car, x, z) {
   T.x += dx / (d || 1) * (2.9 - d); T.z += dz / (d || 1) * (2.9 - d); T.v *= 0.45; T.hit = Math.max(T.hit || 0, Math.min(14, 5 + rel * 0.35)); S.shake = 10;
   { const k = Math.min(1, (T.hit - 3) / 9); buzz(160 + k * 260, 4, [90 + k * 160, 40, 60 + k * 120, 30, 40]); S.kick = Math.max(S.kick, 0.35 + k * 0.45); }
   ipo(CREWK[car.who].name + ': "' + say(car.who, 'ram') + '"'); beep(90, .18, 'sawtooth', .07);
-  if (car.chase) jack(car, 'chase'); else punch('ram', { x, z, title: 'RAMMED', sub: CREWK[car.who].name.toUpperCase(), color: CREWK[car.who].color });
+  { const w = car.who; startCine('ram', { x, z, title: 'RAMMED', sub: CREWK[w].name.toUpperCase(), color: CREWK[w].color, force: true, then: () => startFight({ who: w, car }) }); }
 }
 function updateTraffic(dt) {
   if (!TRAFFIC.length) initTraffic();
@@ -1717,7 +1756,7 @@ function updateDogs(dt) {
       if (rd < 1.9 && sp > 3 && d.near <= 0 && S.mode === 'drive') {
         d.near = 2.5; T.v *= 0.82; buzz(45, 2); S.kick = Math.max(S.kick, 0.12); bark();
         const lat = rx * fz - rz * fx, s = lat >= 0 ? 1 : -1; d.x += fz * s * 1.6; d.z -= fx * s * 1.6;
-        if (S.time - dogTalkT > 14) { dogTalkT = S.time; ipo(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'][Math.floor(Math.random() * 4)]); }
+        if (S.time - dogTalkT > 14) { dogTalkT = S.time; if (!react('dogs')) ipo(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'][Math.floor(Math.random() * 4)]); }
       }
       const k = Math.min(1, dt * 6); d.vx += (vx - d.vx) * k; d.vz += (vz - d.vz) * k;
       d.x += d.vx * dt; d.z += d.vz * dt;
@@ -1759,7 +1798,7 @@ function updateChase(dt) {
   for (const c of TRAFFIC) { if (!c.run || c.bump > 0) continue; const d = Math.hypot(c.run.x - T.x, c.run.z - T.z); if (d < bd && d > 60) { bd = d; best = c; } }
   if (!best) return;
   best.chase = { t: 0, rr: 0 }; const nm = CREWK[best.who].name;
-  ipo(`${nm} stay chasing you fo your load! Lose um or stash um.`); beep(300, .12, 'square', .05); setTimeout(() => beep(240, .16, 'square', .05), 140);
+  ipo(`${nm} stay chasing you fo your load! Lose um or stash um.`); setTimeout(() => react('chase'), 2500); beep(300, .12, 'square', .05); setTimeout(() => beep(240, .16, 'square', .05), 140);
   punch('chase', { x: best.run.x, z: best.run.z, title: nm.toUpperCase() + ' IS ON YOU', sub: 'LOSE THEM OR STASH AT FLASHTOWN', color: CREWK[best.who].color });
 }
 // What a ram or a jack takes off you: a cut of the Kudoken on you and some of the trunk.
@@ -1782,6 +1821,183 @@ function jack(src, how) {
     punch('jacked', { title: 'JACKED', sub: '-' + r.k + ' KDU', color: src.color, force: true });
   }
   buzz(420, 4, [200, 60, 200]); S.kick = Math.max(S.kick, 0.6);
+}
+
+// Your hired crew get paid: 5 KDU a minute each while you drive. If you can't pay one, they hop out.
+let wageT = 0;
+function payCrew(dt) {
+  if (!S.riders.length) { wageT = 0; return; }
+  wageT += dt; if (wageT < 60) return; wageT = 0;
+  for (const id of [...S.riders]) {
+    if (S.kdu >= 5) S.kdu -= 5;
+    else { S.riders.splice(S.riders.indexOf(id), 1); talk(id, 'No pay, no ride. Shoots.'); setTimeout(() => dm(pickL(DM.quit)), 2600); }
+  }
+  if (S.riders.length && Math.random() < 0.3) react('pay');
+  drawCrewWin();
+  S.walletPulse = .3; save(); updateHud();
+}
+// ======== crew fights: everybody in your truck against everybody in theirs ========
+// Each side has a team meter (everyone's health added up, so 4 guys beat 3 on paper) and each fighter has their own.
+// One pair at a time, in rotation: after every swing the next one up on each side steps in. Last team standing wins.
+// PUNCH on the right, hold BLOCK on the left. They wind up before they swing: block it, or hit them during the wind-up.
+let F = null;
+const FIGHTER_HP = 50;
+const darkHex = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+function fighterOf(id, extra = {}) { const c = CREWK[id]; return { id, name: c.name, color: c.color, img: crewImg[id], hp: FIGHTER_HP, max: FIGHTER_HP, ...extra }; }
+function goon(color, n, label) { return { id: null, name: label || 'GOON ' + n, color, img: null, sil: color, hp: Math.round(FIGHTER_HP * 0.8), max: Math.round(FIGHTER_HP * 0.8) }; }
+function startFight(o) {
+  if (S.mode !== 'drive' || F) return;
+  const mine = ['jessie', ...S.riders.filter(id => CREWK[id])].map(id => fighterOf(id));
+  let theirs, name, color;
+  if (o.ghost) {
+    name = o.ghost.name; color = o.ghost.color;
+    theirs = [1, 2, 3].map(n => goon(color, n, o.ghost.name.split(' ')[0].toUpperCase() + ' JACKER ' + n));
+  } else {
+    const c = CREWK[o.who]; name = c.name; color = c.color;
+    // they bring whoever's riding with them: up to their truck's seats, three at most
+    const seats = Math.min(3, (() => { try { return seatsFor(o.who); } catch (e) { return 2; } })()), n = Math.floor(Math.random() * (seats + 1));
+    theirs = [fighterOf(o.who), ...Array.from({ length: n }, (_, i) => goon(c.color, i + 1))];
+  }
+  // the DM rolls initiative: a d20 each, plus one for every extra body in the truck
+  const rMe = 1 + Math.floor(Math.random() * 20), rThem = 1 + Math.floor(Math.random() * 20), meFirst = rMe + mine.length >= rThem + theirs.length;
+  dm(pickL(DM.encounter) + ` You roll ${rMe}${mine.length > 1 ? ' +' + (mine.length - 1) : ''}, they roll ${rThem}${theirs.length > 1 ? ' +' + (theirs.length - 1) : ''}. ` + pickL(meFirst ? DM.first : DM.second));
+  F = { roll: `🎲 ${rMe + mine.length - 1} vs ${rThem + theirs.length - 1}`, meFirst, mine, theirs, a: 0, b: 0, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null,
+    t: 0, st: 'intro', stT: 1.6, cool: 0, block: false, hitMe: 0, hitThem: 0, msg: `${mine.length} ON ${theirs.length}`, msgT: 1.5, speed: 0.85, end: null };
+  F.msg = `${mine.length} ON ${theirs.length} · ${F.roll}`;
+  if (!meFirst) F.stT = 0.7;
+  if (S.cine) S.cine = null;
+  T.v = 0; S.mode = 'fight'; releaseAll(); document.body.classList.add('fight');
+
+  if (FILM.has('action/fight')) FILM.play('action/fight', 'FIGHT', name.toUpperCase());
+}
+function releaseAll() { wheelPointer = gasPointer = brakePointer = revPointer = null; P.targetSteer = P.gasTarget = P.brakeTarget = P.revTarget = 0; P.gas = P.brake = P.rev = 0; pointers.clear(); }
+const alive = team => team.filter(f => f.hp > 0);
+const teamHp = team => team.reduce((s, f) => s + Math.max(0, f.hp), 0), teamMax = team => team.reduce((s, f) => s + f.max, 0);
+function nextUp(team, i) { for (let k = 1; k <= team.length; k++) { const j = (i + k) % team.length; if (team[j].hp > 0) return j; } return i; }
+function rotate() { F.a = nextUp(F.mine, F.a); F.b = nextUp(F.theirs, F.b); }
+function fightPunch() {
+  if (!F || F.end || F.st === 'intro' || F.cool > 0) return;
+  const them = F.theirs[F.b]; F.cool = 0.26; let dmg = 7 + Math.random() * 4;
+  if (F.st === 'wind' && F.stT > 0.31) { F.cool = 0.6; dmg *= 0.5; F.msg = 'TOO EARLY'; F.msgT = 0.5; }
+  else if (F.st === 'wind') { dmg *= 1.6; F.msg = 'COUNTER!'; F.msgT = 0.6; F.st = 'idle'; F.stT = 0.9 + Math.random() * 0.6; }
+  else if (F.st === 'guard') { dmg = 1.5; F.msg = 'BLOCKED'; F.msgT = 0.4; }
+  them.hp = Math.max(0, them.hp - dmg); F.hitThem = 0.18; beep(140 + Math.random() * 40, .07, 'square', .07); buzz(30, 2);
+  if (them.hp <= 0) { F.msg = them.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; if (alive(F.theirs).length) { F.b = nextUp(F.theirs, F.b); F.st = 'intro'; F.stT = 0.8; } }
+}
+function fightPointer(e, down) {
+  if (!F) return;
+  if (F.end) { if (down && F.end.t > 1.2) endFight(); return; }
+  if (e.clientX < VW * 0.5) F.block = down; else if (down) fightPunch();
+}
+function updateFight(dt) {
+  if (!F) return;
+  F.t += dt; F.cool = Math.max(0, F.cool - dt); F.hitMe = Math.max(0, F.hitMe - dt); F.hitThem = Math.max(0, F.hitThem - dt); F.msgT = Math.max(0, F.msgT - dt);
+  if (F.end) { F.end.t += dt; if (F.end.t > 6) endFight(); return; }
+  F.stT -= dt * F.speed;
+  if (F.stT <= 0) {
+    if (F.st === 'intro' || F.st === 'idle') { if (Math.random() < 0.72) { F.st = 'wind'; F.stT = 0.62; } else { F.st = 'guard'; F.stT = 0.7; } }
+    else if (F.st === 'guard') { F.st = 'idle'; F.stT = 0.5 + Math.random() * 0.8; }
+    else if (F.st === 'wind') {
+      const me = F.mine[F.a];
+      if (F.block) { me.hp = Math.max(0, me.hp - 3); F.msg = 'BLOCKED'; F.msgT = 0.5; beep(300, .05, 'triangle', .05); }
+      else { me.hp = Math.max(0, me.hp - (11 + Math.random() * 6)); F.hitMe = 0.25; F.msg = 'OOF'; F.msgT = 0.45; buzz(90, 3, [60, 30, 60]); beep(80, .12, 'sawtooth', .08); }
+      if (me.hp <= 0) { F.msg = me.name.toUpperCase() + ' IS DOWN'; F.msgT = 1; }
+      // tag out: the next one up on each side steps in
+      if (alive(F.mine).length && alive(F.theirs).length) rotate();
+      F.st = 'idle'; F.stT = 0.7 + Math.random() * 0.9;
+    }
+  }
+  if (!alive(F.theirs).length) fightOver(true); else if (!alive(F.mine).length) fightOver(false);
+}
+function fightOver(won) {
+  const nm = F.name;
+  if (won) {
+    const pay = Math.round((20 + Math.random() * 35) * F.theirs.length); S.kdu += pay; S.walletPulse = .5;
+    F.end = { won, t: 0, title: 'YOUR CREW WON', sub: `${nm.toUpperCase()}'S CREW LEFT ${pay} KDU IN THE DIRT` };
+    ipo(F.ghost ? `Ho! You guys ran off da ${nm}. +${pay} KDU.` : `${nm} an dem stay lying in da road. +${pay} KDU.`); chime(true); setTimeout(() => react('win'), 3500);
+  } else {
+    // lose and you lose it all: the Kudoken on you and the trunk. Maybe the truck too. The stash at FlashTown stays safe.
+    const lostK = Math.round(S.kdu), items = trunkCount(S.trunk || {}); S.kdu = 0; S.trunk = {};
+    const truck = Math.random() < 0.35;
+    F.end = { won, t: 0, truck, title: truck ? 'THEY TOOK YOUR TRUCK' : 'YOU LOST IT ALL', sub: `-${lostK} KDU${items ? ' · TRUNK EMPTY' : ''}` };
+    ipo(truck ? `${nm} wen take everyting an da truck. Somebody wen drop you back at FlashTown. Your stash stay safe.` : `${nm} wen take all your stuff. Stash your Kudoken at FlashTown next time, brah.`);
+    chime(false); buzz(420, 4, [200, 60, 200]); setTimeout(() => react('lose'), 3500);
+  }
+  save(); updateHud();
+}
+function endFight() {
+  if (!F) return;
+  const end = F.end || { won: false };
+  if (F.car) { F.car.chase = null; F.car.bump = 10; F.car.wait = 1.5; }
+  if (!end.won && end.truck) { T = new W.Truck(W.START.x, W.START.z, W.START.h); S.car = Math.min(S.car, 40); S.tyres = S.tyres.map(t => Math.min(t, 50)); camInit = true; }
+  F = null; S.mode = 'drive'; document.body.classList.remove('fight'); updateHud(); save();
+  punch(end.won ? 'fight-win' : 'fight-lose', { title: end.won ? 'YOUR CREW WON' : (end.truck ? 'BACK AT FLASHTOWN' : 'JACKED'), color: end.won ? '#86efac' : '#ef4444' });
+}
+const silCache = {};
+function silhouette(color) {
+  if (silCache[color]) return silCache[color];
+  const src = crewImg.jessie; if (!src || !src.naturalWidth) return null;
+  const c = document.createElement('canvas'); c.width = src.naturalWidth; c.height = src.naturalHeight; const g = c.getContext('2d');
+  g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = darkHex(color, 0.3); g.fillRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = 'source-atop'; const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, color + '77'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+  return (silCache[color] = c);
+}
+function fighterPic(f) { return f.img && f.img.naturalWidth ? f.img : silhouette(f.sil || f.color); }
+function drawFighter(f, x, y, h, flip, hit, lunge, active) {
+  const im = fighterPic(f); if (!im) return;
+  const w = h * (im.naturalWidth || im.width) / (im.naturalHeight || im.height);
+  ctx.save(); ctx.globalAlpha = f.hp > 0 ? (active ? 1 : 0.55) : 0.18;
+  ctx.translate(x + lunge * flip, y + (hit ? (Math.random() - .5) * 8 : 0)); ctx.scale(flip, 1); if (hit) ctx.rotate(-0.08); if (f.hp <= 0) ctx.rotate(-1.3 * flip * flip);
+  ctx.drawImage(im, -w / 2, -h, w, h); ctx.restore();
+}
+function drawFight() {
+  const f = F; if (!f) return; const g = ctx;
+  g.fillStyle = 'rgba(4,8,4,.78)'; g.fillRect(0, 0, VW, VH);
+  const gr = g.createRadialGradient(VW / 2, VH * 0.45, 20, VW / 2, VH * 0.45, VW); gr.addColorStop(0, f.color + '55'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, VW, VH);
+  const top = Math.max(18, VH * 0.05), half = VW / 2 - 22;
+  // team meters
+  const bar = (x, w, v, max, col, label, right, y, hgt) => {
+    g.fillStyle = 'rgba(255,255,255,.15)'; rr(x, y, w, hgt, hgt / 2); g.fill(); g.fillStyle = col; rr(right ? x + w * (1 - v / max) : x, y, Math.max(0, w * v / max), hgt, hgt / 2); g.fill();
+    if (label) { g.fillStyle = '#fff'; g.font = '900 13px system-ui'; g.textAlign = right ? 'right' : 'left'; g.fillText(label, right ? x + w : x, y - 5); }
+  };
+  bar(12, half, teamHp(f.mine), teamMax(f.mine), '#4ade80', 'YOUR CREW · ' + alive(f.mine).length + '/' + f.mine.length, false, top + 8, 16);
+  bar(VW / 2 + 10, half, teamHp(f.theirs), teamMax(f.theirs), f.color, f.name.toUpperCase() + ' · ' + alive(f.theirs).length + '/' + f.theirs.length, true, top + 8, 16);
+  // everybody's own meter under the team meter, the one fighting now lit up
+  const row = (team, x0, right, act) => team.forEach((m, i) => {
+    const y = top + 36 + i * 20, w = half;
+    g.globalAlpha = m.hp > 0 ? (i === act ? 1 : 0.6) : 0.3;
+    g.font = '800 10px system-ui'; g.textAlign = right ? 'right' : 'left'; g.fillStyle = i === act ? '#fde68a' : '#e8e2cf';
+    g.fillText((i === act ? '▶ ' : '') + m.name.toUpperCase(), right ? x0 + w : x0, y + 8);
+    const bw = w * 0.55; bar(right ? x0 : x0 + w - bw, bw, m.hp, m.max, m.hp > 0 ? (right ? f.color : '#86efac') : '#555', '', right, y + 1, 8);
+    g.globalAlpha = 1;
+  });
+  row(f.mine, 12, false, f.a); row(f.theirs, VW / 2 + 10, true, f.b);
+  const L = layout(), floor = L.dashTop - 24, h = Math.min(L.dashTop * 0.5, VW * 0.62);
+  g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(VW / 2, floor + 4, VW * 0.46, 12, 0, 0, 7); g.fill();
+  // the ones waiting their turn stand behind
+  f.mine.forEach((m, i) => { if (i !== f.a) drawFighter(m, VW * 0.08 + i * 18, floor - 10, h * 0.62, 1, false, 0, false); });
+  f.theirs.forEach((m, i) => { if (i !== f.b) drawFighter(m, VW * 0.92 - i * 18, floor - 10, h * 0.62, -1, false, 0, false); });
+  const wind = f.st === 'wind', guard = f.st === 'guard';
+  drawFighter(f.mine[f.a], VW * 0.3, floor, h, 1, f.hitMe > 0, f.cool > 0.12 ? 22 : 0, true);
+  drawFighter(f.theirs[f.b], VW * 0.7, floor, h, -1, f.hitThem > 0, wind ? 8 * Math.sin(f.t * 30) : 0, true);
+  if (wind) { g.fillStyle = '#ef4444'; g.font = '900 56px Impact, system-ui'; g.textAlign = 'center'; g.fillText('!', VW * 0.7, floor - h - 4); }
+  if (guard) { g.strokeStyle = 'rgba(147,197,253,.85)'; g.lineWidth = 5; g.beginPath(); g.arc(VW * 0.7, floor - h * 0.6, h * 0.3, 0, 7); g.stroke(); }
+  if (f.block) { g.strokeStyle = 'rgba(134,239,172,.9)'; g.lineWidth = 5; g.beginPath(); g.arc(VW * 0.3, floor - h * 0.6, h * 0.3, 0, 7); g.stroke(); }
+  g.textAlign = 'center';
+  const msgY = top + 52 + Math.max(f.mine.length, f.theirs.length) * 20;
+  if (f.end) {
+    const e = f.end, y = L.dashTop * 0.42; g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, y, VW, 112);
+    g.font = `900 ${clamp(VW * 0.085, 26, 46)}px Impact, system-ui`; g.fillStyle = e.won ? '#86efac' : '#ef4444'; g.fillText(e.title, VW / 2, y + 50);
+    g.font = '800 13px system-ui'; g.fillStyle = '#fff'; g.fillText(e.sub, VW / 2, y + 78, VW - 30);
+    if (e.t > 1.2) { g.fillStyle = '#fde68a'; g.font = '900 13px system-ui'; g.fillText('TAP TO DRIVE ON', VW / 2, y + 100); }
+    return;
+  }
+  if (f.msgT > 0 || f.st === 'intro') { g.globalAlpha = f.st === 'intro' ? 1 : clamp(f.msgT * 3, 0, 1); g.fillStyle = '#fde68a'; g.font = `900 ${clamp(VW * 0.07, 22, 34)}px Impact, system-ui`; g.fillText(f.msg, VW / 2, msgY + 24); g.globalAlpha = 1; }
+  const ph = VH - L.dashTop - 16, py = L.dashTop + 8;
+  const pad = (x, w, on, col, label, sub) => { g.fillStyle = on ? col : 'rgba(20,28,18,.92)'; rr(x, py, w, ph, 16); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.font = `900 ${clamp(VW * 0.06, 20, 30)}px system-ui`; g.fillText(label, x + w / 2, py + ph / 2 + 4); g.font = '800 10px system-ui'; g.fillStyle = '#e8e2cf'; g.fillText(sub, x + w / 2, py + ph / 2 + 24, w - 10); };
+  pad(10, VW / 2 - 15, f.block, '#3b82f6', 'BLOCK', 'HOLD WHEN THEY WIND UP');
+  pad(VW / 2 + 5, VW / 2 - 15, f.cool > 0.12, '#ef4444', 'PUNCH', 'TAP FAST, HIT THE WIND UP');
 }
 
 // Pac-Man: four jackers patrol Eden Roc. They take turns scattering and hunting, each with its own way of cutting you off.
@@ -1831,8 +2047,9 @@ function updateGhosts(dt) {
     stepRunner(g.run, dt);
     const [x, z] = stepCar(g, g.run, dt); placeCar(g, x, z, g.h); g.x = x; g.z = z;
     g.tag.position.set(x, W.groundY(x, z) + 3.4, z);
-    if (!ghostSeen && dme < 140 && S.time > 20) { ghostSeen = true; ipo('Jackers on da road! Da dark trucks. If you carrying, stay away.'); punch('ghosts', { x, z, title: 'JACKERS ON THE ROAD', sub: 'DON\'T GET CAUGHT CARRYING', color: g.color }); }
-    if (dme < 3.6 && g.grace <= 0 && loaded()) { g.grace = 30; T.v *= 0.3; T.hit = Math.max(T.hit || 0, 6); jack(g, 'ghost'); placeGhost(g, 600, 1000); }
+    if (!ghostSeen && dme < 140 && S.time > 20) { ghostSeen = true; ipo('Jackers on da road! Da dark trucks. If you carrying, stay away.'); setTimeout(() => react('jacker'), 2500); punch('ghosts', { x, z, title: 'JACKERS ON THE ROAD', sub: 'DON\'T GET CAUGHT CARRYING', color: g.color }); }
+    if (dme < 3.6 && g.grace <= 0 && loaded() && Math.random() < 0.25 * S.riders.length) { g.grace = 20; dm(pickL(DM.scare)); }
+    else if (dme < 3.6 && g.grace <= 0 && loaded()) { g.grace = 30; T.v *= 0.3; T.hit = Math.max(T.hit || 0, 6); startCine('jacked', { x: g.x, z: g.z, title: 'JACKERS', sub: 'EVERYBODY OUT', color: g.color, force: true, then: () => startFight({ ghost: g }) }); placeGhost(g, 600, 1000); }
   }
 }
 
@@ -1870,17 +2087,18 @@ const FILM = initFilm({
   onStart() { S.filmPrev = S.mode === 'film' ? 'drive' : S.mode; S.mode = 'film'; if (AC) AC.suspend(); },
   onEnd() { S.mode = S.filmPrev || 'drive'; if (AC && S.sound) AC.resume(); last = performance.now(); camInit = true; },
 });
-const CINE = { ram: 1, chase: 1, jacked: 1, ghosts: 1, 'race-win': 1, 'big-deal': 1, 'lost-them': 1, arrive: 1 };
-let lastShort = -99, lastCine = -99; const seenBase = new Set();
+const CINE = { hire: 1, pothole: 1, 'fight-win': 1, 'fight-lose': 1, 'chapter-1': 1, 'chapter-2': 1, 'chapter-3': 1, 'chapter-4': 1, 'chapter-5': 1, ram: 1, chase: 1, jacked: 1, ghosts: 1, 'race-win': 1, 'big-deal': 1, 'lost-them': 1, arrive: 1 };
+let lastShort = -99, lastCine = -99, lastBanterCut = -99; const seenBase = new Set();
 function punch(kind, o = {}) {
   const key = 'action/' + kind;
+  if (kind.startsWith('banter-')) { if (S.time - lastBanterCut < 90) return; lastBanterCut = S.time; if (FILM.has(key) && S.time - lastShort > 40) { lastShort = S.time; endCine(); FILM.play(key, '', o.sub); } else startCine('banter', o); return; }
   if (FILM.has(key) && (o.force || S.time - lastShort > 40)) { lastShort = S.time; endCine(); FILM.play(key, o.title, o.sub); return; }
   if (CINE[kind]) startCine(kind, o);
 }
 function startCine(kind, o) {
   if (S.cine && !o.force) return; if (!o.force && kind !== 'arrive' && S.time - lastCine < 7) return;
   lastCine = S.time;
-  const shot = { ram: [1.3, 0.3], chase: [1.9, 0.55], jacked: [2.1, 0.25], ghosts: [1.7, 0.6], 'race-win': [1.6, 0.5], 'big-deal': [1.6, 1], 'lost-them': [1.6, 0.5], arrive: [2.3, 1] }[kind];
+  const shot = { banter: [2.4, 1], hire: [1.6, 1], pothole: [1.1, 0.25], 'fight-win': [1.6, 1], 'fight-lose': [1.6, 1], 'chapter-1': [2.4, 1], 'chapter-2': [2.4, 1], 'chapter-3': [2.4, 1], 'chapter-4': [2.4, 1], 'chapter-5': [2.4, 1], ram: [1.3, 0.3], chase: [1.9, 0.55], jacked: [2.1, 0.25], ghosts: [1.7, 0.6], 'race-win': [1.6, 0.5], 'big-deal': [1.6, 1], 'lost-them': [1.6, 0.5], arrive: [2.3, 1] }[kind];
   S.cine = { kind, t: 0, dur: shot[0], slow: shot[1], x: o.x ?? T.x, z: o.z ?? T.z, title: o.title || '', sub: o.sub || '', color: o.color || '#fde68a', then: o.then, a0: Math.random() * 6.28 };
 }
 function endCine() { if (!S.cine) return; const f = S.cine.then; S.cine = null; camInit = true; if (f) f(); }
@@ -1892,6 +2110,9 @@ function cineCam() {
   if (c.kind === 'ram') { const mx = (c.x + T.x) / 2, mz = (c.z + T.z) / 2, sx = -(c.z - T.z), sz = c.x - T.x, sl = Math.hypot(sx, sz) || 1; P0.set(mx + sx / sl * (12 - e * 3) - fx * 3, 0, mz + sz / sl * (12 - e * 3) - fz * 3); P0.y = W.groundY(P0.x, P0.z) + 1.7; L0.set(mx, T.y + 0.9, mz); camera.fov = 52 - e * 10; }
   else if (c.kind === 'chase' || c.kind === 'lost-them') { P0.set(T.x + fx * (11 - e * 3), 0, T.z + fz * (11 - e * 3)); P0.y = T.y + 2.4; L0.set(T.x - fx * 25, T.y + 1, T.z - fz * 25); camera.fov = 48; }
   else if (c.kind === 'ghosts') { P0.set(c.x - fx * 2, 0, c.z - fz * 2); P0.y = W.groundY(c.x, c.z) + 2.6; L0.set(T.x, T.y + 1, T.z); camera.fov = 40 - e * 8; }
+  else if (c.kind === 'banter' || c.kind === 'hire') { P0.set(T.x + fx * (4.2 - e * 0.8) + Math.cos(T.h) * 0.6, 0, T.z + fz * (4.2 - e * 0.8) - Math.sin(T.h) * 0.6); P0.y = T.y + 1.7; L0.set(T.x - fx * 0.4, T.y + 1.35, T.z - fz * 0.4); camera.fov = 44; }
+  else if (c.kind === 'pothole') { const sx = Math.cos(T.h), sz = -Math.sin(T.h); P0.set(T.x + sx * 3.2 + fx * 1.5, 0, T.z + sz * 3.2 + fz * 1.5); P0.y = W.groundY(P0.x, P0.z) + 0.45; L0.set(T.x, T.y + 0.5, T.z); camera.fov = 58; }
+  else if (c.kind.startsWith('chapter-')) { const a = c.a0 + e * 0.8; P0.set(T.x + Math.sin(a) * (30 + e * 25), 0, T.z + Math.cos(a) * (30 + e * 25)); P0.y = T.y + 14 + e * 22; L0.set(T.x, T.y, T.z); camera.fov = 55; }
   else if (c.kind === 'arrive') { const a = c.a0 + e * 1.4, r = 10 - e * 3; P0.set(c.x + Math.sin(a) * r, 0, c.z + Math.cos(a) * r); P0.y = W.groundY(P0.x, P0.z) + 2.4 + e * 1.2; L0.set(c.x, W.groundY(c.x, c.z) + 1.4, c.z); camera.fov = 50; }
   else { const a = c.a0 + e * 2.2, r = 8 - e * 2; P0.set(T.x + Math.sin(a) * r, 0, T.z + Math.cos(a) * r); P0.y = T.y + 2.2 + e * 1.5; camera.fov = 50; }
   P0.y = Math.max(P0.y, W.groundY(P0.x, P0.z) + 0.8);
@@ -1917,6 +2138,7 @@ function beforeShow(spot, go) {
   else startCine('arrive', { x: spot.x, z: spot.z, title: c.name.toUpperCase(), sub: (spot.op || c.tag || '').toUpperCase(), color: c.color, then: go, force: true });
 }
 function onTradeEvent(k, a) {
+  if (k === 'ride') { drawCrewWin(); updateHud(); if (S.riders.includes(a.who)) { setTimeout(() => talk(a.who, pickL(CAR[a.who]?.ride || ['Shoots.'])), 900); punch('hire', { title: CREWK[a.who].name.toUpperCase() + ' RIDES WITH YOU', sub: pickL(DM.hire).toUpperCase(), color: CREWK[a.who].color }); } return; }
   if (k === 'deal') { storyEvent('deal', a); return; }
   const nm = a && a.who && CREWK[a.who] ? CREWK[a.who].name.toUpperCase() : '';
   if (k === 'race-win') punch('race-win', { title: 'BEAT ' + nm + ' TO IT', sub: 'FIRST COME FIRST SERVE', color: '#86efac' });
@@ -1943,6 +2165,7 @@ function tick(now) {
   let d = 99;
   const dtS = dt * (S.cine ? S.cine.slow : 1);
   if (S.cine) { S.cine.t += dt; if (S.cine.t >= S.cine.dur) endCine(); }
+  if (S.mode === 'fight') updateFight(dt);
   if (S.mode === 'drive' && win) {
     updateControls(dt);
     T.step(dtS, { steer: P.steer, gas: P.gas, brake: P.brake, rev: P.rev, auto: true }, win);
@@ -1958,6 +2181,9 @@ function tick(now) {
     updateChase(dtS);
     updateGhosts(dtS);
     updateNews(dt);
+    payCrew(dt);
+    updateCarTalk(dt);
+    if (T.v > 38 && Math.random() < dt * 0.04) react('fast', 0.6);
     { const Bd = W.BOUNDS, m = Math.min(T.x - Bd.x0, Bd.x1 - T.x, T.z - Bd.z0, Bd.z1 - T.z); if (m < 25 && S.time - edgeT > 8) { edgeT = S.time; ipo('Dat\'s da edge of Eden Roc. Turn around, brah.'); } }
     S.shake = Math.max(0, S.shake - dt * 24); S.kick = Math.max(0, S.kick - dt * 2.2 - S.kick * dt * 4); S.flash = Math.max(0, S.flash - dt); S.walletPulse = Math.max(0, S.walletPulse - dt);
     if (arrivalBanner.t > 0) arrivalBanner.t -= dt;
@@ -1994,7 +2220,7 @@ function tick(now) {
 function start(data) {
   data = data || {};
   if (data.kdu != null) { Object.assign(S, { kdu: data.kdu, deliveries: data.deliveries || 0, jobStep: data.jobStep || 0, cam: data.cam || 'hood', cond: 100, cargo: null }); const Bd = W.BOUNDS; if (data.x != null && data.x > Bd.x0 && data.x < Bd.x1 && data.z > Bd.z0 && data.z < Bd.z1) T = new W.Truck(data.x, data.z, data.h); }
-  buildFar(); nextJob(false); setCargoFromState(); updateHud(); resize();
+  buildFar(); drawCrewWin(); nextJob(false); setCargoFromState(); updateHud(); resize();
   $('view').textContent = CAM_NAMES[S.cam];
   hot?.snapshot?.(snapshot);
   Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]).then(() => { buildLandmarks(); buildStreetSigns(); refreshKnown(); });
@@ -2011,4 +2237,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, fightPunch, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };

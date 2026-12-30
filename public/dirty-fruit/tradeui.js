@@ -133,6 +133,7 @@ export function initTrade(ctx) {
         acts: `<button class="sell" data-a="sell" data-i="${i}" ${S.trunk[i] ? '' : 'disabled'}>SELL 1</button><button class="sell" data-a="sellall" data-i="${i}" ${S.trunk[i] ? '' : 'disabled'}>ALL</button>` })).join('');
       box.innerHTML = `<div class="top">${face(s)}<div class="who"><b>${s.name}</b><span>${s.op}</span></div><button class="x" data-a="close">CLOSE</button></div>
         ${said ? `<div class="said">"${said}"</div>` : ''}${moneyRow()}<div id="tradeMsg">${msg}</div>
+        ${s.kind === 'crew' && s.who && s.who !== 'jessie' && ctx.riders ? (() => { const on = S.riders.includes(s.who), full = S.riders.length >= ctx.seats(); return `<h3>RIDE WITH YOU · ${S.riders.length + 1} IN YOUR TRUCK, ${ctx.seats() + 1} SEATS</h3><div class="stash"><button data-a="ride" ${!on && full ? 'disabled' : ''}>${on ? 'DROP ' + s.name.toUpperCase() + ' OFF' : 'HIRE · 20 KDU + 5 A MINUTE'}</button></div>`; })() : ''}
         ${s.link ? `<h3>NEXT DOOR</h3><div class="stash"><button data-a="link">${s.link.label}</button></div>` : ''}
         ${s.fortune ? `<h3>FORTUNE</h3><div class="stash"><button data-a="fortune">READ MY CARDS 10 KDU</button></div>${fortuneText ? `<div class="empty" style="color:#e9d5ff;font-size:13px;line-height:1.35">${fortuneText}</div>` : ''}` : ''}
         ${s.paint ? `<h3>PAINT SHOP · 40 KDU</h3><div class="stash">${PAINTS.map(([n, c]) => `<button data-a="paint" data-c="${c}" style="background:${c};color:#111;border-color:#fff">${n}</button>`).join('')}</div>` : ''}
@@ -152,6 +153,7 @@ export function initTrade(ctx) {
     if (a === 'sell') { const pr = TR.bidPrice(s, i, t()), r = TR.sell(S, s, i, t()); if (r) msg = r; else { ev('deal', { who: s.who, item: i }); beep(1320, .06, 'triangle', .05); said = say(s.who || 'neighbor', 'sell', rnd); if (pr >= 60) ev('big-deal', { who: s.who, item: i, kdu: pr }); } }
     if (a === 'sellall') { let k = 0; while (S.trunk[i] > 0 && !TR.sell(S, s, i, t())) k++; if (k) { ev('deal', { who: s.who, item: i }); beep(1320, .1, 'triangle', .06); said = say(s.who || 'neighbor', 'sell', rnd); } }
     if (a === 'link') { window.open(s.link.url, '_blank'); return; }
+    if (a === 'ride') { const k = S.riders.indexOf(s.who); if (k >= 0) { S.riders.splice(k, 1); ipo(`${s.name} hop out. Shoots.`); } else if (S.riders.length >= ctx.seats()) msg = 'Truck stay full'; else if (S.kdu < 20) msg = 'Not enough KDU on you'; else { S.kdu -= 20; S.riders.push(s.who); ipo(`${s.name} jump in da back fo 20 KDU, an 5 a minute after dat. If get beef, dey get your back.`); } ev('ride', { who: s.who }); }
     if (a === 'fortune') { if (S.kdu < 10) msg = 'Not enough KDU on you'; else { S.kdu -= 10; fortuneText = TR.fortune(SPOTS, S, t(), rnd).join('<br>'); ipo('Dia shuffle da cards an look at you funny.'); } }
     if (a === 'paint') { if (S.kdu < 40) msg = 'Not enough KDU on you'; else { S.kdu -= 40; S.paint = b.dataset.c; setPaint && setPaint(S.paint); ipo('Vidu wen paint da truck. Looking sharp, brah.'); } }
     if (a === 'tire') { const k = +b.dataset.k;

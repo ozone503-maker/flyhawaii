@@ -3,10 +3,13 @@
 // Base videos play the first time you pull up to that character's place each session.
 // Action shorts play on chases, rams, jacks, races and big deals (one at random when there are several takes).
 
+import { BANTER } from './data/car.js';
 export const BASE_IDS = ['jessie', 'ryan', 'erv', 'ipo', 'vidu', 'dirtyblakk', 'jeff', 'dia', 'maxwell', 'shockbot', 'tank', 'buffbro',
   'pilot', 'monkey', 'fonk', 'gavin', 'rich', 'mantis', '4waze', 'jay', 'nonna', 'dave', 'skippy', 'dinny'];
-export const ACTIONS = ['intro', 'chase', 'ram', 'lost-them', 'jacked', 'ghosts', 'race-win', 'race-lose', 'big-deal', 'stash', 'wreck', 'dogs', 'market-news'];
+export const ACTIONS = ['intro', 'chase', 'ram', 'lost-them', 'jacked', 'ghosts', 'race-win', 'race-lose', 'big-deal', 'stash', 'wreck', 'dogs', 'market-news', 'fight', 'fight-win', 'fight-lose', 'hire', 'pothole', 'chapter-1', 'chapter-2', 'chapter-3', 'chapter-4', 'chapter-5'];
 const TAKES = 3;
+// cab scenes when two riders get into it: art/video/action/banter-ipo-erv.mp4 and so on
+export const BANTER_KEYS = [...new Set(BANTER.map(([a, b]) => 'banter-' + a + '-' + b))];
 // files from the first Grok video brief still count, under the key they fit
 const OLD = {
   'action/intro': ['01-eden-roc-flyover-vertical.mp4'], 'base/jessie': ['02-flashtown-load-up-vertical.mp4'], 'base/ryan': ['03-rooster-island-vertical.mp4'],
@@ -19,7 +22,7 @@ const OLD = {
 };
 function candidates(key) {
   const out = [];
-  if (key.startsWith('base/')) out.push(key + '.mp4');
+  if (key.startsWith('base/') || key.startsWith('action/banter-')) out.push(key + '.mp4');
   else for (let i = 1; i <= TAKES; i++) out.push(key + '-' + i + '.mp4');
   for (const f of OLD[key] || []) out.push(f);
   return out;
@@ -53,7 +56,7 @@ export function initFilm({ root = 'art/video/', onStart, onEnd } = {}) {
   // check every slot once, a few at a time, in the background
   function probe() {
     if (probing) return probing;
-    const keys = [...BASE_IDS.map(id => 'base/' + id), ...ACTIONS.map(a => 'action/' + a)];
+    const keys = [...BASE_IDS.map(id => 'base/' + id), ...ACTIONS.map(a => 'action/' + a), ...BANTER_KEYS.map(a => 'action/' + a)];
     const jobs = []; for (const k of keys) for (const f of candidates(k)) jobs.push([k, f]);
     let i = 0;
     const worker = async () => { while (i < jobs.length) { const [k, f] = jobs[i++]; if (await exists(root + f)) (found[k] = found[k] || []).push(root + f); } };
