@@ -741,9 +741,12 @@ function cat(color) {
 }
 const LM = {}, LMK = Object.fromEntries(W.LANDMARKS.map(l => [l.id, l]));
 const CREWK = Object.fromEntries(W.CREW.map(c => [c.id, c]));
-const crewImg = {}; W.CREW.forEach(c => { const im = new Image(); im.src = 'art/crew/' + c.id + '.webp'; crewImg[c.id] = im; im.addEventListener('load', () => { if (c.id === 'jessie' || S.riders.includes(c.id)) drawCrewWin(); }); });
+// outfits from the characters repo (art/outfits/list.json, filled by scripts/pull-outfits.py); the old crew art when a character has none
+const OUTFITS = await fetch('art/outfits/list.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+const crewSrc = id => OUTFITS && typeof OUTFITS[id] === 'string' ? 'art/outfits/' + OUTFITS[id] : 'art/crew/' + id + '.webp';
+const crewImg = {}; W.CREW.forEach(c => { const im = new Image(); im.onerror = () => { if (!im.src.includes('art/crew/')) im.src = 'art/crew/' + c.id + '.webp'; }; im.src = crewSrc(c.id); crewImg[c.id] = im; im.addEventListener('load', () => { if (c.id === 'jessie' || S.riders.includes(c.id)) drawCrewWin(); }); });
 function crewFigure(id, hgt = 1.9) { // the fighter art standing in the yard, always facing you
-  const mat = new THREE.SpriteMaterial({ map: TL.load('art/crew/' + id + '.webp', t => { t.colorSpace = THREE.SRGBColorSpace; const im = t.image; if (im && im.height) spr.scale.set(hgt * im.width / im.height, hgt, 1); }), transparent: true, alphaTest: 0.08 });
+  const mat = new THREE.SpriteMaterial({ map: TL.load(crewSrc(id), t => { t.colorSpace = THREE.SRGBColorSpace; const im = t.image; if (im && im.height) spr.scale.set(hgt * im.width / im.height, hgt, 1); }), transparent: true, alphaTest: 0.08 });
   const spr = new THREE.Sprite(mat); spr.center.set(0.5, 0); spr.scale.set(hgt * 0.58, hgt, 1);
   const g = new THREE.Group(); g.add(spr);
   dropIn('models/crew/' + id + '.glb', 1.85, o => { g.remove(spr); g.add(o); });
