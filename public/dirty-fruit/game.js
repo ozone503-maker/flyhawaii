@@ -6,6 +6,7 @@ import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import * as W from './world.js';
 import { initTrade } from './tradeui.js';
 import { dropIn } from './models.js';
+import * as FX from './fight3d.js';
 import { buildGraph, route, makeRunner, stepRunner } from './rivals.js';
 import { say } from './data/dialog.js';
 import { ROAD_NUMBERS, seatsFor, CARS as RIDES } from './bosses.js';
@@ -1347,14 +1348,14 @@ function shift(dir, auto) {
 }
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys[k] = true;
-  if (S.mode === 'fight') { if (F && F.end && F.end.t > 1.2) endFight(); e.preventDefault(); return; }
+  if (S.mode === 'fight') { fightKey(k, true); e.preventDefault(); return; }
   if (k === 'c') cycleCam(); if (k === 'm') toggleMap(); if (k === 't') resetToRoad();
   if (['arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
 });
-addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; });
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (S.mode === 'fight') fightKey(k, false); });
 dash.addEventListener('pointerdown', e => {
   audioStart();
-  if (S.mode === 'fight') { fightPointer(e, true); return; }
+  if (S.mode === 'fight') return;
   if (S.mode !== 'drive') return;
   try { dash.setPointerCapture(e.pointerId); } catch (x) { }
   const x = e.clientX, y = e.clientY, L = layout(); pointers.set(e.pointerId, { x, y });
@@ -1375,7 +1376,6 @@ dash.addEventListener('pointermove', e => {
   if (revPointer && e.pointerId === revPointer.id) P.revTarget = clamp(.55 + .45 * ((e.clientY - L.pedalY) / L.pedalH), .55, 1);
 });
 function endPointer(e) {
-  if (S.mode === 'fight') fightPointer(e, false);
   pointers.delete(e.pointerId);
   if (wheelPointer && e.pointerId === wheelPointer.id) { wheelPointer = null; P.targetSteer = 0; }
   if (shiftStart && e.pointerId === shiftStart.id) shiftStart = null;
@@ -2097,55 +2097,105 @@ function payCrew(dt) {
   drawCrewWin();
   S.walletPulse = .3; save(); updateHud();
 }
-// ======== crew fights: his fake Street Fighter, run as a road gauntlet ========
-// Every bout is fought in BROBOTSvsHUMANSvsALIENS v4 (ozone503-maker/kudoken-arcade, games/fighting), copied into art/sf/ and played in a frame on top of the road.
-// The rule is his gauntlet: one on one, side on. Win and you keep whatever health you have left and go straight at their next guy.
-// Go down and your next guy comes in at full health against whatever their guy has left. Last crew with somebody standing wins.
+// ======== crew fights: Jungle Runnahs' own yard brawl, run as a road gauntlet ========
+// Built from scratch for this game (Dec 31). A phone held sideways: the whole screen is the arena and the controls sit on top.
+// If the phone stays upright the arena turns on its side so it still fills the screen.
+// Both crews stand in the yard. One from each side fights at a time with whatever yard tool they brought:
+// machete, stick, shovel, rake, o'o bar or a big rock.
+// The rule is his gauntlet: win and you keep whatever health you have left and go straight at their next guy.
+// Go down and your next guy steps in at full health against whatever their guy has left. Last crew with somebody standing wins.
 let F = null;
-// crew who have a fighter in his fighting game fight as that fighter; the rest bring their own art on a similar body
-const SF_ID = { jessie: 'ozone', buffbro: 'buff', ipo: 'ipo', ryan: 'ryan', erv: 'erv', monkey: 'monkey', jeff: 'jeff', shockbot: 'shockbot', vidu: 'vidu', dia: 'dia', tank: 'tank', mantis: 'mantis', '4waze': '4waze', pilot: 'pilot', gavin: 'gavin', rich: 'rich', jay: 'jay', nonna: 'nonna' };
-const SF_BODY = { dirtyblakk: 'gabe', fonk: 'jay', maxwell: 'jeff', dave: 'jeff', skippy: 'gabe', dinny: 'dia' };
-const POSES = await fetch('art/fight/poses.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
-const darkHex = (hex, k) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
-function fighterOf(id, extra = {}) { const c = CREWK[id]; return { id, name: c.name, color: c.color, img: crewImg[id], hp: 100, max: 100, ...extra }; }
-function goon(color, n, label) { return { id: null, name: label || 'GOON ' + n, color, img: null, sil: color, hp: 100, max: 100 }; }
-// the frame that holds the fighting game: loaded once, kept warm, shown only while a bout is on
-let sfFrame = null, sfReady = false, sfQueued = null;
-function sfEnsure() {
-  if (sfFrame) return sfFrame;
-  sfFrame = document.createElement('iframe'); sfFrame.id = 'sfFrame'; sfFrame.title = 'Fight'; sfFrame.src = 'art/sf/index.html?jr=1'; sfFrame.setAttribute('allow', 'autoplay');
-  sfFrame.style.cssText = 'position:fixed;left:0;right:0;bottom:0;width:100%;border:0;background:#0b0b10;z-index:60;display:none';
-  document.body.appendChild(sfFrame);
-  return sfFrame;
+const WEAPON_OF = { jessie: 'machete', '4waze': 'machete', dirtyblakk: 'machete', mantis: 'machete', dinny: 'machete', ryan: 'shovel', jeff: 'shovel', nonna: 'shovel', dave: 'shovel',
+  ipo: 'stick', vidu: 'stick', dia: 'stick', pilot: 'stick', erv: 'rake', gavin: 'rake', monkey: 'rake', skippy: 'rake', tank: 'oobar', buffbro: 'oobar', shockbot: 'oobar', rich: 'oobar',
+  jay: 'rock', maxwell: 'rock', fonk: 'rock' };
+const GOON_TOOLS = ['machete', 'stick', 'shovel', 'rake', 'oobar', 'rock'];
+let goonSeed = 0;
+function fighterOf(id, extra = {}) { const c = CREWK[id]; return { id, name: c.name, color: c.color, img: crewImg[id], weapon: WEAPON_OF[id] || 'stick', hp: 100, max: 100, meter: 0, ...extra }; }
+// goons: a dark, team-colored body from the 3D cast, each one a different build and a different tool
+function goon(color, n, label) {
+  const k = goonSeed + n * 3, bodies = FX.MODELS.filter(m => m !== 'ipo' && m !== 'jessie');
+  return { id: null, name: label || 'GOON ' + n, color, shade: color, model: bodies[k % bodies.length], size: 0.95 + (k % 4) * 0.035, weapon: GOON_TOOLS[(goonSeed + n) % GOON_TOOLS.length], hp: 100, max: 100, meter: 0 };
 }
-addEventListener('message', e => {
-  if (!sfFrame || e.source !== sfFrame.contentWindow || !e.data) return;
-  if (e.data.jr === 'ready') { sfReady = true; if (sfQueued) { const m = sfQueued; sfQueued = null; sfFrame.contentWindow.postMessage(m, '*'); } }
-  else if (e.data.jr === 'result') boutResult(e.data);
-});
-setTimeout(sfEnsure, 4000);
-function sfArt(f) {
-  if (!f.id) { const c = silhouette(f.sil || f.color); return c ? { art: c.toDataURL('image/png') } : {}; }
-  if (SF_ID[f.id]) return {};
-  const set = POSES[f.id];
-  if (set && set.stance) return { art: 'art/fight/' + f.id + '/stance.webp', atk: 'art/fight/' + f.id + '/' + (set.kick ? 'kick' : set.jab ? 'jab' : 'stance') + '.webp' };
-  const im = crewImg[f.id]; return { art: im && im.src ? im.src : 'art/crew/' + f.id + '.webp' };
+
+// ---- the fight view: a 3D yard behind, the scoreboard and controls in front, turned sideways on an upright phone ----
+let FV = null;
+const FL = { W: 960, H: 540, s: 1, rot: false, key: '' };
+function fvEnsure() {
+  if (FV) return FV;
+  const wrap = document.createElement('div'); wrap.id = 'fightView';
+  wrap.style.cssText = 'position:fixed;left:0;top:0;z-index:60;display:none;overflow:hidden;background:#000;touch-action:none;transform-origin:0 0';
+  const gl = document.createElement('canvas'), hud = document.createElement('canvas');
+  gl.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%'; hud.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;touch-action:none';
+  wrap.append(gl, hud); document.body.appendChild(wrap);
+  const R = new FX.THREE.WebGLRenderer({ canvas: gl, antialias: true, powerPreference: 'high-performance' });
+  R.shadowMap.enabled = true; R.shadowMap.type = FX.THREE.PCFSoftShadowMap; R.outputColorSpace = FX.THREE.SRGBColorSpace;
+  FV = { wrap, gl, hud, hg: hud.getContext('2d'), R, A: FX.makeArena(R) };
+  hud.addEventListener('pointerdown', fcDown); hud.addEventListener('pointermove', fcMove);
+  hud.addEventListener('pointerup', fcUp); hud.addEventListener('pointercancel', fcUp); hud.addEventListener('contextmenu', e => e.preventDefault());
+  return FV;
 }
-function sfSide(f, i) { return { base: SF_ID[f.id] || SF_BODY[f.id] || 'jeff', key: 'jr_' + (f.id || 'goon' + i), name: f.name, frac: clamp(f.hp / f.max, 0.01, 1), ...sfArt(f) }; }
-function sendBout() {
-  const fr = sfEnsure(), me = F.mine[F.a], them = F.theirs[F.b];
-  const m = { jr: 'bout', round: F.round, rung: them.id ? 3 : F.ghost ? 1 : 2, p1: sfSide(me, F.a), p2: sfSide(them, F.b) };
-  fr.style.display = 'block'; sfLayout();
-  if (sfReady) fr.contentWindow.postMessage(m, '*'); else sfQueued = m;
-  F.st = 'fight'; try { fr.focus(); } catch (e) {}
+function fvLayout() {
+  const r = $('wrap').getBoundingClientRect(), w = Math.round(r.width) || innerWidth, h = Math.round(r.height) || innerHeight, key = w + 'x' + h; if (FL.key === key) return; FL.key = key;
+  const rot = h > w, cw = rot ? h : w, ch = rot ? w : h, dpr = Math.min(isTouch ? 1.6 : 2, devicePixelRatio || 1);
+  Object.assign(FL, { rot, cw, ch, H: 540, W: Math.round(540 * cw / ch), s: ch / 540, dpr });
+  const st = FV.wrap.style; st.width = cw + 'px'; st.height = ch + 'px'; st.transform = rot ? `translateX(${w}px) rotate(90deg)` : 'none';
+  FV.R.setPixelRatio(Math.min(dpr, 1.5)); FV.R.setSize(cw, ch, false);
+  FV.hud.width = Math.round(cw * dpr); FV.hud.height = Math.round(ch * dpr);
+  FV.A.camera.aspect = cw / ch; FV.A.camera.updateProjectionMatrix();
 }
-// the frame sits under a strip that shows both crews and the storyteller
-const SF_STRIP = 104;
-function sfLayout() { if (sfFrame) { sfFrame.style.top = SF_STRIP + 'px'; sfFrame.style.height = (innerHeight - SF_STRIP) + 'px'; } }
-addEventListener('resize', sfLayout);
-function sfHide() { if (sfFrame) { sfFrame.style.display = 'none'; try { sfFrame.contentWindow.postMessage({ jr: 'stop' }, '*'); } catch (e) {} } }
+// a touch on the screen, in arena units (540 tall)
+function toL(e) { let u = e.clientX, v = e.clientY; if (FL.rot) { u = e.clientY; v = FL.ch - e.clientX; } return [u / FL.s, v / FL.s]; }
+const STAGES = { ryan: 'roosterisland', erv: 'flashtown', ipo: 'flashtown', jessie: 'flashtown', dinny: 'makuu', skippy: 'makuu', dave: 'makuu', jeff: 'makuu', fonk: 'makuu', dia: 'rainbowfalls', mantis: 'rainbowfalls' };
+function stageFor(o) { return o.ghost ? 'kilauea' : !o.who ? 'edennova' : STAGES[o.who] || pickL(['edennova', 'flashtown', 'rainbowfalls']); }
+setTimeout(() => { FX.loadModel('jessie'); FX.loadDolls(); }, 6000);
+
+// ---- the moves. Times stretch or shrink with the tool: an o'o bar is slow and heavy, a stick is quick ----
+const MOVES = {
+  light: { su: .1, ac: .1, rc: .17, kb: 1.7, stop: .075, stun: .3, shake: 7, buzz: 25, chip: 1, wind: 'windL', hit: 'swingL' },
+  heavy: { su: .25, ac: .12, rc: .3, kb: 3.1, stop: .12, stun: .46, shake: 12, buzz: 45, chip: 2, wind: 'windH', hit: 'smashH', heavy: true },
+  air: { su: .07, ac: .22, rc: .08, kb: 2.6, stop: .1, stun: .38, shake: 10, buzz: 38, chip: 2, wind: 'windH', hit: 'smashH' },
+  power: { su: .3, ac: .16, rc: .4, kb: 5.2, stop: .2, stun: .6, shake: 22, buzz: 90, chip: 4, wind: 'windH', hit: 'smashH', down: true, power: true },
+};
+const GRAV = 15, WALL = 4.4;
+function moveDmg(p, name) { const w = FX.WEAPONS[p.m.weapon]; return name === 'light' ? w.light : name === 'power' ? w.heavy * 1.6 : w.heavy * (name === 'air' ? .85 : 1); }
+function moveReach(p, name) { const w = FX.WEAPONS[p.m.weapon]; return w.reach + (name === 'heavy' ? .12 : name === 'power' ? .35 : 0); }
+
+// ---- everyone in the yard ----
+function makeView(m, side) {
+  const v = { m, side, root: new FX.THREE.Group(), body: null, wpn: FX.makeWeapon(m.weapon), x: side ? 6 : -6, y: 0, z: -1.8, face: side ? -1 : 1, tilt: 0,
+    st: 'side', t: 0, vx: 0, vy: 0, stun: 0, flash: 0, combo: 0, comboT: 0, chain: 0, wpnT: 0, gx: null, gz: null };
+  FV.A.scene.add(v.root);
+  v.ready = (async () => {
+    let b = null;
+    const mid = m.id ? (FX.MODELS.includes(m.id) ? m.id : null) : m.model;
+    if (mid) { const g = await FX.loadModel(mid); if (g) b = new FX.Rig(g, { shade: m.id ? null : m.shade, height: 1.78 * (m.size || 1) }); }
+    if (!b && m.id) { const D = await FX.loadDolls(); if (D[m.id]) b = new FX.Doll(m.id, D[m.id]); }
+    if (!b) b = new FX.Card(m.id && crewImg[m.id] && crewImg[m.id].src ? crewImg[m.id].src : 'art/crew/jessie.webp');
+    if (!m.id && b.kind !== 'rig') b.root.traverse(o => { if (o.material) o.material.color = new FX.THREE.Color(m.shade).multiplyScalar(.35); });
+    v.body = b; v.root.add(b.root); b.tiltG.add(v.wpn);
+  })();
+  return v;
+}
+// where each crew waits: lined up at their end of the yard; the ones who went down lie there too
+function sideSpots() {
+  [0, 1].forEach(side => {
+    const team = side ? F.theirs : F.mine, act = side ? F.b : F.a; let i = 0;
+    team.forEach((m, j) => { if (j === act) return; const v = F.view.get(m);
+      v.gx = (side ? 1 : -1) * (2.9 + i * .78); v.gz = -1.5 - (i % 2) * .7; i++; });
+  });
+}
+function startX(side) { return side ? 1.5 : -1.5; }
+function enterBout() {
+  const a = F.view.get(F.mine[F.a]), b = F.view.get(F.theirs[F.b]);
+  F.p = [a, b];
+  for (const v of F.p) { if (v.st === 'side' || v.st === 'out' || v.st === 'win') { v.st = 'idle'; v.t = 0; } v.gx = startX(v.side); v.gz = 0; v.combo = 0; v.chain = 0; }
+  F.winner = null;
+  sideSpots();
+}
+
 function startFight(o) {
   if (S.mode !== 'drive' || F) return;
+  goonSeed = Math.floor(Math.random() * 40);
   const mine = ['jessie', ...S.riders.filter(id => CREWK[id])].map(id => fighterOf(id));
   let theirs, name, color;
   if (o.ghost) {
@@ -2161,42 +2211,50 @@ function startFight(o) {
     const seats = Math.min(3, (() => { try { return seatsFor(o.who); } catch (e) { return 2; } })()), n = Math.floor(Math.random() * (seats + 1));
     theirs = [fighterOf(o.who), ...Array.from({ length: n }, (_, i) => goon(c.color, i + 1))];
   }
-  // the DM rolls initiative: whoever wins the roll throws first
+  // the DM rolls initiative: whoever wins the roll starts with some power built up
   const rMe = 1 + Math.floor(Math.random() * 20), rThem = 1 + Math.floor(Math.random() * 20), meFirst = rMe + mine.length >= rThem + theirs.length;
   dm(pickL(DM.encounter) + ` You roll ${rMe}${mine.length > 1 ? ' +' + (mine.length - 1) : ''}, they roll ${rThem}${theirs.length > 1 ? ' +' + (theirs.length - 1) : ''}. ` + pickL(meFirst ? DM.first : DM.second));
+  (meFirst ? mine : theirs)[0].meter = 40;
+  fvEnsure();
   F = { meFirst, mine, theirs, a: 0, b: 0, round: 1, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null, after: o.after || null,
-    t: 0, st: 'intro', stT: 2.1, end: null, narr: '' };
+    t: 0, st: 'intro', stT: 2.4, end: null, ready: false, view: new Map(), p: [], balls: [], rocks: [], fx: [], ban: null, cap: null, winner: null,
+    keys: {}, stick: { id: null, x: 0 }, btn: new Map(), buf: null, jumpAt: -9, stop: 0, slow: 0, shake: 0, acc: 0, cheer: [0, 0], koFlash: 0, camX: 0,
+    lvl: o.ghost ? .48 : !o.who ? .36 : .55 };
   // the narrator explains it once in full, then keeps it short
-  const first = !S.seen.includes('gauntlet'); if (first) { S.seen.push('gauntlet'); save(); F.stT = 5.2; }
-  F.narr = first ? `It's a gauntlet, ${mine.length} on ${theirs.length}, one at a time. Win and your fighter keeps whatever health they have left for the next guy. Go down and your next one comes in fresh.`
+  const first = !S.seen.includes('gauntlet'); if (first) { S.seen.push('gauntlet'); save(); F.stT = 5.4; }
+  let narr = first ? `It's a gauntlet, ${mine.length} on ${theirs.length}, one at a time. Win and your fighter keeps whatever health they have left for the next guy. Go down and your next one steps in fresh.`
     : `${mine.length} on ${theirs.length}. One at a time, winner stays in. Last crew standing takes it.`;
-  const told = narrate('fight', { force: true, now: true, noCaption: true }); if (told) F.narr = told + ' ' + F.narr;
+  const told = narrate('fight', { force: true, now: true, noCaption: true }); if (told) narr = told + ' ' + narr;
+  setCap(narr);
+  // everybody comes out into the yard: both crews line up at their end, the first two walk out
+  [...mine.map(m => [m, 0]), ...theirs.map(m => [m, 1])].forEach(([m, side]) => F.view.set(m, makeView(m, side)));
+  Promise.all([...F.view.values()].map(v => v.ready)).then(() => { if (F) F.ready = true; }).catch(() => { if (F) F.ready = true; });
+  sideSpots(); for (const v of F.view.values()) { v.x = v.gx; v.z = v.gz; }
+  enterBout(); for (const v of F.p) { v.x = v.side ? 3.2 : -3.2; v.z = -.8; }
   F.say = sayPair();
+  FV.A.setStage('art/fight/stages/' + stageFor(o) + '.webp');
   if (S.cine) S.cine = null;
   T.v = 0; S.mode = 'fight'; releaseAll(); document.body.classList.add('fight');
+  FL.key = ''; fvLayout(); FV.wrap.style.display = 'block';
   beep(196, .18, 'square', .09); setTimeout(() => beep(147, .22, 'square', .09), 130);
   if (FILM.has('action/fight')) FILM.play('action/fight', 'FIGHT', name.toUpperCase());
-  sfEnsure();
 }
 function releaseAll() { wheelPointer = gasPointer = brakePointer = revPointer = null; P.targetSteer = P.gasTarget = P.brakeTarget = P.revTarget = 0; P.gas = P.brake = P.rev = 0; pointers.clear(); }
 const alive = team => team.filter(f => f.hp > 0);
 const teamHp = team => team.reduce((s, f) => s + Math.max(0, f.hp), 0), teamMax = team => team.reduce((s, f) => s + f.max, 0);
-// a bout ends in the fighting game: the loser goes down, the winner keeps what they have left
-function boutResult(r) {
-  if (!F || F.end || F.st !== 'fight') return;
-  if (sfFrame) sfFrame.style.display = 'none';
-  const me = F.mine[F.a], them = F.theirs[F.b];
-  me.hp = Math.round(me.max * clamp(r.p1, 0, 1)); them.hp = Math.round(them.max * clamp(r.p2, 0, 1));
-  if (r.win === 'p1') { them.hp = 0; me.hp = Math.max(1, me.hp); knockOut(1); } else { me.hp = 0; them.hp = Math.max(1, them.hp); knockOut(0); }
-}
-// a fighter goes down: the next one on that side walks in fresh and the winner stays as they are
+function setCap(text) { if (F && text) F.cap = { text, t: 0 }; }
+function banner(text, sub, dur = 1, color) { F.ban = { text, sub, t: 0, dur, color }; }
+function sfx(name) { try { const a = new Audio('art/fight/sfx/' + name + '.mp3'); a.volume = .8; a.play().catch(() => {}); } catch (e) {} }
+function thud(power) { beep(70 + Math.random() * 20, .1 + power * .06, 'square', .08 + power * .05); beep(150 + Math.random() * 60, .05, 'sawtooth', .05); }
+
+// a fighter goes down: the next one on that side steps in fresh and the winner stays as they are
 function knockOut(side) {
   const team = side ? F.theirs : F.mine, f = team[side ? F.b : F.a];
-  f.hp = 0; F.st = 'ko'; F.stT = 2.4;
-  const other = (side ? F.mine[F.a] : F.theirs[F.b]), nextT = alive(side ? F.theirs : F.mine)[0], left = Math.round(other.hp / other.max * 100);
-  const told = narrate(side ? 'kowin' : 'kolose', { force: true, now: true, noCaption: true });
-  F.narr = (told ? told + ' ' : '') + (nextT ? `${f.name} is out. ${other.name} stays in with ${left}% left, and ${nextT.name} comes in fresh.` : `${f.name} is out, and that's the last of them.`);
-  beep(90, .4, 'sawtooth', .12); buzz(side ? 60 : 260, side ? 2 : 4, side ? null : [120, 60, 120]);
+  f.hp = 0; F.st = 'ko'; F.stT = 2.9;
+  const other = (side ? F.mine[F.a] : F.theirs[F.b]), nextT = alive(team)[0], left = Math.round(other.hp / other.max * 100);
+  // the storyteller only calls for the next one when there is a next one
+  const told = nextT ? narrate(side ? 'kowin' : 'kolose', { force: true, now: true, noCaption: true }) : null;
+  setCap((told ? told + ' ' : '') + (nextT ? `${f.name} is out. ${other.name} stays in with ${left}% left, and ${nextT.name} steps in fresh.` : `${f.name} is out, and that's the last of them.`));
   if (side) ipo(pickL([`${f.name} stay sleeping. Next!`, `Down goes ${f.name}!`, `${f.name} is done.`]));
 }
 function sayPair() { const pick = f => pickL(FIGHT_TALK[f.id] || FIGHT_TALK.goon); return [pick(F.mine[F.a]), pick(F.theirs[F.b])]; }
@@ -2204,30 +2262,223 @@ function nextBout() {
   if (!alive(F.theirs).length) return fightOver(true);
   if (!alive(F.mine).length) return fightOver(false);
   const a = F.mine[F.a], b = F.theirs[F.b];
-  if (a.hp <= 0) F.a = F.mine.indexOf(alive(F.mine)[0]);
-  if (b.hp <= 0) F.b = F.theirs.indexOf(alive(F.theirs)[0]);
-  F.round++; F.st = 'intro'; F.stT = 1.6;
+  if (a.hp <= 0) { F.view.get(a).st = 'out'; F.a = F.mine.indexOf(alive(F.mine)[0]); }
+  if (b.hp <= 0) { F.view.get(b).st = 'out'; F.b = F.theirs.indexOf(alive(F.theirs)[0]); }
+  F.round++; F.st = 'intro'; F.stT = 2;
+  F.balls = []; enterBout();
   F.say = sayPair();
-  F.narr = alive(F.mine).length + ' left on your side, ' + alive(F.theirs).length + ' on theirs.';
+}
+
+// ---- input: a thumb stick anywhere on the left half, three buttons on the right ----
+const BTNS = [{ id: 'light', label: 'SWING', dx: 250, y: 455, r: 56 }, { id: 'heavy', label: 'SMASH', dx: 112, y: 418, r: 62 }, { id: 'power', label: 'POWER', dx: 160, y: 285, r: 47 }];
+function press(id) { if (!F) return; F.buf = { atk: id, at: F.t }; F.btn.set(id, .16); }
+function fcDown(e) {
+  e.preventDefault(); audioStart();
+  if (!F) return; const [x, y] = toL(e);
+  if (F.end) { if (F.end.t > 1.2) endFight(); return; }
+  try { FV.hud.setPointerCapture(e.pointerId); } catch (er) { }
+  if (x > FL.W * .5) {
+    let best = null, bd = 1e9; for (const b of BTNS) { const d = Math.hypot(x - (FL.W - b.dx), y - b.y); if (d < bd) { bd = d; best = b; } }
+    if (best && bd < best.r * 1.6) press(best.id); return;
+  }
+  F.stick = { id: e.pointerId, cx: x, cy: y, x: 0, kx: 0, ky: 0, up: false };
+}
+function fcMove(e) {
+  if (!F || F.stick.id !== e.pointerId) return; const [x, y] = toL(e), s = F.stick, dx = x - s.cx, dy = y - s.cy;
+  s.x = dx < -22 ? -1 : dx > 22 ? 1 : 0;
+  if (dy < -52 && !s.up) { s.up = true; F.jumpAt = F.t; } if (dy > -28) s.up = false;
+  const L = Math.hypot(dx, dy), k = L > 70 ? 70 / L : 1; s.kx = dx * k; s.ky = dy * k;
+}
+function fcUp(e) { if (F && F.stick.id === e.pointerId) F.stick = { id: null, x: 0 }; }
+function fightKey(k, down) {
+  if (!F) return;
+  const map = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right' }; if (map[k]) F.keys[map[k]] = down;
+  if (!down) return;
+  if (F.end) { if (F.end.t > 1.2) endFight(); return; }
+  if (k === 'arrowup' || k === 'w' || k === ' ') F.jumpAt = F.t;
+  if (k === 'j' || k === 'z') press('light'); if (k === 'k' || k === 'x') press('heavy'); if (k === 'l' || k === 'c') press('power');
+}
+function playerInput(p) {
+  const kx = (F.keys.right ? 1 : 0) - (F.keys.left ? 1 : 0);
+  return { x: kx || F.stick.x, jump: F.t - F.jumpAt < .16, atk: F.buf && F.t - F.buf.at < .22 ? F.buf.atk : null };
+}
+// their fighter: closes in, swings when in range, holds back when it sees one coming. Ghost jackers and crew bosses are sharper than yard cousins.
+function aiInput(p, o, h) {
+  const A = p.ai || (p.ai = { t: 0, x: 0, saw: false }), d = Math.abs(o.x - p.x), lvl = F.lvl;
+  A.t -= h; const inp = { x: A.x, jump: false, atk: null };
+  const threat = (o.st === 'atk' && d < moveReach(o, o.atk.name) + .5) || F.balls.some(b => b.side !== p.side && Math.abs(b.x - p.x) < 2.2);
+  if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .4; } }
+  if (!threat) A.saw = false;
+  if (A.t <= 0) {
+    A.t = rnd(.3, .62) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
+    if (d > reach + .9) { A.x = p.face; if (p.m.meter >= 100 && r < .25 + lvl * .3) inp.atk = 'power'; else if (r < .05) inp.jump = true; }
+    else if (d > reach - .05) { if (r < .5) A.x = p.face; else if (r < .5 + lvl * .3) { A.x = 0; inp.atk = 'heavy'; } else if (r < .9) A.x = 0; else { inp.jump = true; A.x = p.face; } }
+    else { A.x = 0; if (r < .3 + lvl * .2) inp.atk = 'light'; else if (r < .48 + lvl * .12) inp.atk = 'heavy'; else if (r < .74) A.x = -p.face; else if (p.m.meter >= 100 && r > .9) inp.atk = 'power'; }
+  }
+  if (p.st === 'atk' && p.atk.hit && p.atk.fu === undefined) p.atk.fu = Math.random() < lvl * .45;
+  if (p.st === 'atk' && p.atk.fu) inp.atk = p.atk.name === 'light' && p.chain < 2 ? 'light' : 'heavy';
+  if (p.st === 'jump' && d < 1.8 && Math.random() < lvl * .12) inp.atk = 'heavy';
+  return inp;
+}
+
+// ---- the simulation, 60 steps a second ----
+function canAtk(p, n) { return n !== 'power' || p.m.meter >= 100; }
+function chainOK(prev, next, p) { return (prev === 'light' && (next === 'heavy' || (next === 'light' && p.chain < 2))) || ((prev === 'light' || prev === 'heavy') && next === 'power' && p.m.meter >= 100); }
+function startAtk(p, n) {
+  p.st = 'atk'; p.t = 0; p.atk = { name: n, hit: false, fired: false };
+  p.chain = n === 'light' ? p.chain + 1 : 0;
+  if (n === 'power') { p.m.meter = 0; if (!FX.WEAPONS[p.m.weapon].throws) { p.vy = 3.2; p.vx = p.face * 4.2; } beep(520, .25, 'sawtooth', .06); }
+  else beep(n === 'light' ? 420 : 300, .04, 'triangle', .025);
+}
+function tryHit(p, o, mv, n) {
+  if (['ko', 'down', 'rise', 'side', 'out'].includes(o.st)) return;
+  const dx = (o.x - p.x) * p.face, reach = moveReach(p, n); if (dx < -.15 || dx > reach) return;
+  if (n === 'air' ? p.y - o.y > 1.6 : o.y > .9) return;
+  p.atk.hit = true; landHit(p, o, mv, n, o.x - p.face * .3, 1.25 + Math.max(o.y, p.y * .5), p.face);
+}
+function landHit(p, o, mv, n, hx, hy, dir) {
+  const blocked = o.y <= 0 && o.back && ['idle', 'walk', 'block'].includes(o.st);
+  p.m.meter = Math.min(100, p.m.meter + (blocked ? 4 : 10)); o.m.meter = Math.min(100, o.m.meter + (blocked ? 4 : 6));
+  const pow = p.side ? .8 + F.lvl * .32 : 1;
+  if (blocked) {
+    o.st = 'block'; o.t = 0; o.stun = mv.stun * .7; o.vx = dir * mv.kb * .75;
+    o.m.hp = Math.max(1, o.m.hp - mv.chip * pow);
+    F.stop = mv.stop * .55; F.shake = Math.max(F.shake, mv.shake * .4);
+    F.fx.push({ k: 'spark', x: hx, y: hy, t: 0, col: '#93c5fd', big: false }); beep(1200, .05, 'triangle', .06); beep(700, .06, 'square', .03);
+    if (o.side === 0) buzz(15, 1);
+  } else {
+    const dmg = moveDmg(p, n) * pow * (o.st === 'hit' ? .85 : 1);
+    o.m.hp = Math.max(0, o.m.hp - dmg); o.flash = .1;
+    p.combo = (o.st === 'hit' || (o.st === 'down' && o.y > 0)) ? p.combo + 1 : 1; p.comboT = 1.3;
+    F.cheer[p.side] = .9;
+    if (o.m.hp <= 0) return koHit(p, o, hx, hy, dir);
+    const counter = o.st === 'atk';
+    if (mv.down || o.y > 0 || (mv.heavy && counter)) { o.st = 'down'; o.t = 0; o.landed = false; o.vy = 4.2; o.vx = dir * mv.kb * .9; }
+    else { o.st = 'hit'; o.t = 0; o.stun = mv.stun; o.vx = dir * mv.kb; }
+    if (Math.abs(o.x) > WALL - .1) p.vx = -dir * mv.kb * .5;
+    F.stop = mv.stop * (counter ? 1.3 : 1); F.shake = Math.max(F.shake, mv.shake);
+    F.fx.push({ k: 'spark', x: hx, y: hy, t: 0, col: mv.power ? '#f97316' : '#fde047', big: dmg > 10 });
+    thud(dmg > 10 ? 1 : 0);
+    buzz(mv.buzz * (o.side === 0 ? 1.4 : 1), 2);
+    if (counter && o.side) banner('COUNTER', null, .7, '#f97316');
+  }
+}
+function koHit(p, o, hx, hy, dir) {
+  o.m.hp = 0; o.st = 'ko'; o.t = 0; o.landed = false; o.vy = 5; o.vx = dir * 4.4;
+  F.stop = .24; F.slow = 1.3; F.shake = 26; F.koFlash = .14;
+  F.fx.push({ k: 'spark', x: hx, y: hy, t: 0, col: '#ffffff', big: true });
+  sfx('ko'); thud(1); buzz(380, 4, [90, 50, 220]); banner('K.O.', null, 1.5, '#ef4444');
+  knockOut(o.side);
+  F.winner = p;
+}
+function walkTo(p, h) {
+  const dx = p.gx - p.x, dz = p.gz - p.z, L = Math.hypot(dx, dz);
+  if (L < .05) { p.x = p.gx; p.z = p.gz; p.walking = false; return true; }
+  const v = Math.min(2.6, L * 6); p.x += dx / L * v * h; p.z += dz / L * v * h; p.walking = true; return false;
+}
+function fbody(p, o, inp, h) {
+  p.t += h; if (p.flash > 0) p.flash -= h; if (p.comboT > 0) p.comboT -= h; if (p.wpnT > 0) p.wpnT -= h;
+  const air = p.y > 0 || p.vy > 0;
+  p.back = inp.x !== 0 && inp.x === -p.face;
+  // before the bell: the two walk out to their marks
+  if (F.st === 'intro' && ['idle', 'walk'].includes(p.st)) { const there = walkTo(p, h); p.st = there ? 'idle' : 'walk'; p.face = o.x >= p.x ? 1 : -1; return; }
+  if (F.st === 'intro' && p.st === 'win') { walkTo(p, h); return; }
+  switch (p.st) {
+    case 'idle': case 'walk': {
+      p.face = o.x >= p.x ? 1 : -1;
+      if (inp.atk && canAtk(p, inp.atk)) { startAtk(p, inp.atk); inp.used = true; break; }
+      if (inp.jump) { p.st = 'jump'; p.t = 0; p.vy = 5.6; p.vx = inp.x * 2.4; p.airAtk = false; inp.usedJump = true; break; }
+      p.vx = inp.x * (p.back ? 1.7 : 2.3); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
+    }
+    case 'jump': if (inp.atk && inp.atk !== 'power' && !p.airAtk) { p.airAtk = true; startAtk(p, 'air'); inp.used = true; } break;
+    case 'atk': {
+      const A = p.atk, mv = MOVES[A.name], wp = FX.WEAPONS[p.m.weapon], T0 = mv.su / wp.speed, T1 = T0 + mv.ac, T2 = T1 + mv.rc / wp.speed;
+      if (!air) p.vx *= Math.pow(.002, h);
+      if (A.name === 'heavy' && p.t < T0) p.vx = p.face * .8;
+      if (A.name === 'power' && wp.throws) { if (p.t >= T0 && !A.fired) { A.fired = true; throwRock(p); } }
+      else if (p.t >= T0 && p.t < T1 && !A.hit) tryHit(p, o, mv, A.name);
+      // a swing that lands can roll straight into the next one
+      if (A.hit && p.t > T0 + .03 && inp.atk && chainOK(A.name, inp.atk, p)) { startAtk(p, inp.atk); inp.used = true; break; }
+      if (A.name === 'air') { if (!air && p.t > .05) { p.st = 'idle'; p.t = 0; } break; }
+      if (p.t >= T2) { p.st = 'idle'; p.t = 0; }
+      break;
+    }
+    case 'hit': case 'block': p.stun -= h; if (p.stun <= 0) { p.st = 'idle'; p.t = 0; } break;
+    case 'down': if (!air && p.t > .12) { if (!p.landed) { p.landed = true; p.lieT = 0; F.fx.push({ k: 'dust', x: p.x, y: .05, t: 0 }); thud(0); F.shake = Math.max(F.shake, 8); } p.lieT += h; if (p.lieT > .8) { p.st = 'rise'; p.t = 0; } } break;
+    case 'rise': if (p.t > .4) { p.st = 'idle'; p.t = 0; } break;
+    case 'ko': if (!air && p.t > .12 && !p.landed) { p.landed = true; F.fx.push({ k: 'dust', x: p.x, y: .05, t: 0 }); thud(1); F.shake = Math.max(F.shake, 14); buzz(120, 3); } break;
+  }
+  physics(p, h, air);
+}
+function physics(p, h, air) {
+  if (air || p.vy > 0) { p.vy -= GRAV * h; p.y += p.vy * h; if (p.y <= 0) { p.y = 0; p.vy = 0; if (p.st === 'jump' || (p.st === 'atk' && p.atk.name === 'air')) { p.st = 'idle'; p.t = 0; } } }
+  p.x += p.vx * h;
+  if (p.y === 0 && !['idle', 'walk', 'atk', 'jump'].includes(p.st)) p.vx *= Math.pow(p.st === 'ko' || p.st === 'down' ? .02 : .004, h);
+  if (p.y === 0 && p.st === 'idle') p.vx = 0;
+  p.x = clamp(p.x, -WALL, WALL);
+}
+function throwRock(p) {
+  F.balls.push({ x: p.x + p.face * .5, y: 1.55, vx: p.face * 9.5, vy: 1.6, side: p.side, t: 0, spin: 0 });
+  p.wpnT = .7; beep(260, .08, 'triangle', .06);
+}
+function stepBalls(h) {
+  F.balls = F.balls.filter(b => {
+    b.t += h; b.x += b.vx * h; b.vy -= 5 * h; b.y += b.vy * h; b.spin += h * 14;
+    const o = F.p[1 - b.side], p = F.p[b.side];
+    if (Math.abs(b.x - o.x) < .45 && b.y > o.y && b.y < o.y + 1.9 && !['ko', 'down', 'rise'].includes(o.st)) { landHit(p, o, MOVES.power, 'power', b.x, b.y, Math.sign(b.vx)); return false; }
+    if (b.y < 0) { F.fx.push({ k: 'dust', x: b.x, y: .05, t: 0 }); thud(0); return false; }
+    return Math.abs(b.x) < 9;
+  });
+}
+function simStep(h) {
+  const [me, them] = F.p, live = F.st === 'fight' && !F.end && F.ready;
+  const NO = { x: 0, jump: false, atk: null };
+  const iMe = live ? playerInput(me) : NO, iThem = live ? aiInput(them, me, h) : NO;
+  fbody(me, them, iMe, h); fbody(them, me, iThem, h);
+  if (iMe.used) F.buf = null; if (iMe.usedJump) F.jumpAt = -9;
+  // bodies don't pass through each other on the ground
+  const dx = them.x - me.x;
+  if (Math.abs(dx) < .7 && me.y < .8 && them.y < .8 && me.st !== 'ko' && them.st !== 'ko' && me.z === 0 && them.z === 0) { const push = (.7 - Math.abs(dx)) / 2 * (Math.sign(dx) || 1); me.x -= push; them.x += push; }
+  stepBalls(h);
+  // everyone else walks to their spot and watches
+  for (const v of F.view.values()) if (v !== me && v !== them) {
+    v.t += h;
+    if (v.st === 'out' || v.st === 'ko') { v.st = 'out'; if (v.gx != null) { v.x += (v.gx - v.x) * Math.min(1, h * 2.5); v.z += (v.gz - v.z) * Math.min(1, h * 2.5); } v.y = 0; }
+    else if (v.gx != null) { v.st = 'side'; walkTo(v, h); v.face = v.side ? -1 : 1; v.y = 0; }
+  }
+  if (F.st === 'ko' && F.winner && ['idle', 'walk'].includes(F.winner.st) && F.winner.y === 0) { F.winner.st = 'win'; F.winner.t = 0; }
 }
 function updateFight(dt) {
   if (!F) return;
-  F.t += dt;
-  if (F.end) { F.end.t += dt; if (F.end.t > 6) endFight(); return; }
-  if (F.st === 'intro') { F.stT -= dt; if (F.stT <= 0) sendBout(); return; }
-  if (F.st === 'ko') { F.stT -= dt; if (F.stT <= 0) nextBout(); return; }
+  F.t += dt; if (F.cap) F.cap.t += dt; if (F.ban) { F.ban.t += dt; if (F.ban.t > F.ban.dur) F.ban = null; }
+  F.btn.forEach((v, k) => F.btn.set(k, v - dt)); F.cheer = F.cheer.map(c => Math.max(0, c - dt)); if (F.koFlash > 0) F.koFlash -= dt;
+  F.fx = F.fx.filter(f => (f.t += dt) < .45);
+  F.shake = Math.max(0, F.shake - dt * 70);
+  if (F.end) { F.end.t += dt; if (F.end.t > 8) { endFight(); return; } }
+  if (F.st === 'intro' && F.ready) {
+    F.stT -= dt;
+    if (F.stT <= 0) { F.st = 'fight'; banner('FIGHT!', null, .9, '#facc15'); sfx('fight'); buzz(40, 1); }
+  } else if (F.st === 'ko') { F.stT -= dt; if (F.stT <= 0) { nextBout(); if (!F) return; } }
+  // hit stop: the whole yard freezes for a beat when a blow lands
+  if (F.stop > 0) { F.stop -= dt; return; }
+  let sdt = Math.min(dt, .1); if (F.slow > 0) { F.slow -= dt; sdt *= .3; }
+  F.acc += sdt; let n = 0;
+  while (F.acc >= 1 / 60 && n++ < 8) { F.acc -= 1 / 60; simStep(1 / 60); if (F.stop > 0) { F.acc = 0; break; } }
 }
 function fightOver(won) {
-  const nm = F.name; sfHide();
+  const nm = F.name; F.st = 'done';
+  const w = F.view.get(won ? F.mine[F.a] : F.theirs[F.b]); if (w) { w.st = 'win'; w.t = 0; }
   if (won) {
     const pay = Math.round((20 + Math.random() * 35) * F.theirs.length); S.kdu += pay; S.walletPulse = .5;
-    F.end = { won, t: 0, narr: narrate('win', { force: true, now: true, noCaption: true }), title: 'YOUR CREW WINS', sub: `${nm.toUpperCase()}'S CREW LEFT ${pay} KDU IN THE DIRT` };
+    F.end = { won, t: 0, title: 'YOUR CREW WINS', sub: `${nm.toUpperCase()}'S CREW LEFT ${pay} KDU IN THE DIRT` };
+    setCap(narrate('win', { force: true, now: true, noCaption: true }));
     ipo(F.ghost ? `Ho! You guys ran off da ${nm}. +${pay} KDU.` : `${nm} an dem stay lying in da road. +${pay} KDU.`); chime(true); setTimeout(() => react('win'), 3500);
   } else {
     // lose and you lose it all: the Kudoken on you and the trunk. Maybe the truck too. The stash at FlashTown stays safe.
     const lostK = Math.round(S.kdu), items = trunkCount(S.trunk || {}); S.kdu = 0; S.trunk = {}; lostTrunk();
     const truck = Math.random() < 0.35;
-    F.end = { won, t: 0, truck, narr: narrate('lose', { force: true, now: true, noCaption: true }), title: truck ? 'THEY TOOK YOUR TRUCK' : 'YOU LOST IT ALL', sub: `-${lostK} KDU${items ? ' · TRUNK EMPTY' : ''}` };
+    F.end = { won, t: 0, truck, title: truck ? 'THEY TOOK YOUR TRUCK' : 'YOU LOST IT ALL', sub: `-${lostK} KDU${items ? ' · TRUNK EMPTY' : ''}` };
+    setCap(narrate('lose', { force: true, now: true, noCaption: true }));
     ipo(truck ? `${nm} wen take everyting an da truck. Somebody wen drop you back at FlashTown. Your stash stay safe.` : `${nm} wen take all your stuff. Stash your Kudoken at FlashTown next time, brah.`);
     chime(false); buzz(420, 4, [200, 60, 200]); setTimeout(() => react('lose'), 3500);
   }
@@ -2235,73 +2486,176 @@ function fightOver(won) {
 }
 function endFight() {
   if (!F) return;
-  sfHide();
   const end = F.end || { won: false };
+  for (const v of F.view.values()) FV.A.scene.remove(v.root);
+  F.rocks.forEach(r => FV.A.scene.remove(r));
+  FV.wrap.style.display = 'none';
   if (F.car) { F.car.chase = null; F.car.bump = 10; F.car.wait = 1.5; }
   if (!end.won && end.truck) { T = new W.Truck(W.START.x, W.START.z, W.START.h); S.car = Math.min(S.car, 40); S.tyres = S.tyres.map(t => Math.min(t, 50)); camInit = true; }
   if (F.who && CREWK[F.who]) moodAdd(F.who, end.won ? -3 : 1);
   const after = F.after; F = null; S.mode = 'drive'; document.body.classList.remove('fight'); updateHud(); save(); if (after) after(!!end.won);
   punch(end.won ? 'fight-win' : 'fight-lose', { title: end.won ? 'YOUR CREW WON' : (end.truck ? 'BACK AT FLASHTOWN' : 'JACKED'), color: end.won ? '#86efac' : '#ef4444' });
 }
-function fightPointer(e, down) { if (F && F.end && down && F.end.t > 1.2) endFight(); }
-const silCache = {};
-function silhouette(color) {
-  if (silCache[color]) return silCache[color];
-  const src = (() => { const set = POSES.jessie; if (!set || !set.stance) return crewImg.jessie; const k = 'jessie/stance'; silCache[k] = silCache[k] || Object.assign(new Image(), { src: 'art/fight/' + k + '.webp' }); return silCache[k]; })();
-  if (!src || !src.naturalWidth) return null;
-  const c = document.createElement('canvas'); c.width = src.naturalWidth; c.height = src.naturalHeight; const g = c.getContext('2d');
-  g.drawImage(src, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = darkHex(color, 0.3); g.fillRect(0, 0, c.width, c.height);
-  g.globalCompositeOperation = 'source-atop'; const gr = g.createLinearGradient(0, 0, 0, c.height); gr.addColorStop(0, color + '77'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
-  return (silCache[color] = c);
+
+// ---- drawing: pose everyone, film the yard, then the scoreboard and controls on top ----
+const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+function walkPose(base, t) {
+  const s = Math.sin(t * 9), c = Math.cos(t * 9);
+  const q = { d: { ...base.d }, wd: base.wd, hips: base.hips + Math.abs(s) * .025 - .02 };
+  q.d.thighL = [.08, -.95, .1 + s * .45]; q.d.shinL = [.05, -1, Math.min(0, c * .5) - .05];
+  q.d.thighR = [-.08, -.95, .1 - s * .45]; q.d.shinR = [-.05, -1, Math.min(0, -c * .5) - .05];
+  return q;
 }
-silhouette('#000000');
-function sfText(text, x, y, size, fill, stroke) {
-  const g = ctx; g.save(); g.font = `900 ${size}px Impact, 'Arial Black', system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineWidth = Math.max(4, size * 0.14); g.strokeStyle = stroke || '#7f1d1d'; g.strokeText(text, x, y);
-  const gr = g.createLinearGradient(0, y - size / 2, 0, y + size / 2); gr.addColorStop(0, '#fff7c2'); gr.addColorStop(0.5, fill || '#facc15'); gr.addColorStop(1, '#ea580c');
+function poseOf(p) {
+  const K = FX.KEYS;
+  switch (p.st) {
+    case 'side': if (F.cheer[p.side] > 0) return FX.blend(K.idle, K.win, Math.min(1, F.cheer[p.side] * 3) * (.6 + .4 * Math.abs(Math.sin(F.t * 10))));
+      return p.walking ? walkPose(K.idle, p.t * 1.6) : FX.blend(K.idle, K.guard, .15 + .1 * Math.sin(F.t * 1.3 + p.x));
+    case 'out': return K.down;
+    case 'idle': { const q = FX.blend(K.guard, K.idle, 0); q.hips += Math.sin(F.t * 3.2 + p.side) * .018; return q; }
+    case 'walk': return walkPose(K.guard, p.t);
+    case 'jump': return K.jump;
+    case 'atk': {
+      const A = p.atk, mv = MOVES[A.name], sp = FX.WEAPONS[p.m.weapon].speed, T0 = mv.su / sp, T1 = T0 + mv.ac, T2 = T1 + mv.rc / sp, wind = K[mv.wind], hit = K[mv.hit];
+      if (p.t < T0) return FX.blend(A.name === 'air' ? K.jump : K.guard, wind, ease(p.t / T0));
+      if (p.t < T1) return FX.blend(wind, hit, ease((p.t - T0) / (T1 - T0) * 2.2));
+      return FX.blend(hit, K.guard, ease((p.t - T1) / (T2 - T1)));
+    }
+    case 'hit': return FX.blend(K.hit, K.guard, ease((p.t - .12) / .25));
+    case 'block': return K.block;
+    case 'down': case 'ko': return p.y > .2 ? K.hit : K.down;
+    case 'rise': return FX.blend(K.down, K.guard, ease(p.t / .4));
+    case 'win': return FX.blend(K.win, K.idle, .25 + .25 * Math.sin(p.t * 7));
+  }
+  return K.guard;
+}
+const _pv = new FX.THREE.Vector3();
+function proj(x, y, z) { _pv.set(x, y, z).project(FV.A.camera); return [(_pv.x + 1) / 2 * FL.W, (1 - _pv.y) / 2 * FL.H]; }
+function drawFight() {
+  if (!F || !FV) return;
+  fvLayout();
+  const A = FV.A, cam = A.camera;
+  // the camera stays side on, follows the two in the ring and pulls back when they spread out
+  const [a, b] = F.p, mid = (a.x + b.x) / 2, spread = Math.abs(a.x - b.x);
+  F.camX += (clamp(mid, -1.4, 1.4) - F.camX) * .12;
+  const D = clamp(5.3 + spread * .32, 5.5, 7.2), sh = F.shake * .006;
+  cam.position.set(F.camX + rnd(-sh, sh), 1.45 + rnd(-sh, sh), D); cam.lookAt(F.camX, 1.05, 0);
+  // the painting behind: wide enough to fill the screen, its ground lined up with the bottom of the view
+  const dd = D + 16, visH = 2 * dd * Math.tan(cam.fov * Math.PI / 360), bw = Math.max(visH * cam.aspect * 1.12, visH * 1.05 * 16 / 9), bh = bw * 9 / 16, yc = 1.45 - .4 * dd / D;
+  A.bg.scale.set(bw, bh, 1); A.bg.position.set(F.camX * .85, yc - visH / 2 - .4 + bh / 2, -16);
+  A.sun.position.set(F.camX - 4, 9, 6); A.sun.target.position.set(F.camX, 0, 0);
+  for (const v of F.view.values()) {
+    if (!v.body) continue;
+    const pz = poseOf(v);
+    v.root.position.set(v.x + (v.flash > 0 && F.stop > 0 ? rnd(-.04, .04) : 0), v.y + (pz.hips || 0), v.z);
+    v.body.facing(v.walking && v.st !== 'idle' && v.st !== 'walk' ? (v.gx > v.x ? 1 : -1) : v.face);
+    const lying = v.st === 'out' || ((v.st === 'down' || v.st === 'ko') && v.y <= .2 && v.t > .15);
+    const want = lying ? 1.45 : (v.st === 'down' || v.st === 'ko') ? Math.min(.9, v.t * 3) : v.st === 'rise' ? 1.45 * (1 - ease(v.t / .4)) : 0;
+    v.tilt += (want - v.tilt) * .3; v.body.tilt(v.tilt);
+    v.body.pose(pz);
+    v.wpn.visible = v.wpnT <= 0; FX.aimWeapon(v.body, v.wpn, pz.wd);
+  }
+  // thrown rocks
+  while (F.rocks.length < F.balls.length) { const r = FX.makeWeapon('rock'); F.rocks.push(r); A.scene.add(r); }
+  F.rocks.forEach((r, i) => { const bl = F.balls[i]; r.visible = !!bl; if (bl) { r.position.set(bl.x, bl.y, 0); r.rotation.set(bl.spin, bl.spin * .7, 0); } });
+  FV.R.render(A.scene, cam);
+  drawFightHud();
+}
+function hudText(g, text, x, y, size, fill, stroke) {
+  g.save(); g.font = `900 ${size}px Impact, 'Arial Black', system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = Math.max(4, size * .14); g.strokeStyle = stroke || '#450a0a'; g.strokeText(text, x, y);
+  const gr = g.createLinearGradient(0, y - size / 2, 0, y + size / 2); gr.addColorStop(0, '#fff7c2'); gr.addColorStop(.5, fill || '#facc15'); gr.addColorStop(1, '#ea580c');
   g.fillStyle = gr; g.fillText(text, x, y); g.restore();
 }
-function wrapLines(text, mw) { const g = ctx, words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (g.measureText(t).width > mw && ln) { lines.push(ln); ln = w; } else ln = t; } if (ln) lines.push(ln); return lines; }
-// the strip over the fight: both crews in gauntlet order (crossed out once they're down) and the storyteller's line
-function drawFight() {
-  const f = F; if (!f) return; const g = ctx, cx = VW / 2;
-  g.fillStyle = f.end || f.st !== 'fight' ? 'rgba(4,6,4,.82)' : '#0b0b10'; g.fillRect(0, 0, VW, f.end || f.st !== 'fight' ? VH : SF_STRIP);
-  const chips = (team, act, x0, dir) => team.forEach((m, i) => {
-    const s = 30, x = x0 + dir * i * (s + 4), y = 10;
-    g.globalAlpha = m.hp > 0 ? 1 : 0.45; g.fillStyle = m.color || '#555'; g.fillRect(x, y, s, s);
-    const im = m.img && m.img.naturalWidth ? m.img : null;
-    if (im) { const k = Math.max(s / im.naturalWidth, s / im.naturalHeight); g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip(); g.drawImage(im, x + s / 2 - im.naturalWidth * k / 2, y, im.naturalWidth * k, im.naturalHeight * k); g.restore(); }
-    else { g.fillStyle = '#111'; g.font = '900 13px system-ui'; g.textAlign = 'center'; g.fillText(String(i + 1), x + s / 2, y + 20); }
-    g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x, y + s - 4, s, 4); g.fillStyle = '#facc15'; g.fillRect(x, y + s - 4, s * clamp(m.hp / m.max, 0, 1), 4);
-    g.strokeStyle = i === act && m.hp > 0 ? '#fde68a' : '#000'; g.lineWidth = i === act ? 2.5 : 1.5; g.strokeRect(x, y, s, s);
-    if (m.hp <= 0) { g.strokeStyle = '#ef4444'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 3, y + 3); g.lineTo(x + s - 3, y + s - 3); g.moveTo(x + s - 3, y + 3); g.lineTo(x + 3, y + s - 3); g.stroke(); }
-    g.globalAlpha = 1;
-  });
-  chips(f.mine, f.a, 10, 1); chips(f.theirs, f.b, VW - 40, -1);
-  g.font = '900 13px Impact, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fde68a';
-  g.fillText('BOUT ' + f.round, cx, 25);
-  g.textBaseline = 'alphabetic';
-  // the storyteller: one line while a bout is on, the whole thing between bouts
-  if (f.narr && !f.end) {
-    g.font = '700 12px system-ui'; const lines = wrapLines(f.narr, VW - 40), show = f.st === 'fight' && lines.length > 3 ? [...lines.slice(0, 2), lines[2].replace(/\s*\S*$/, '') + '…'] : lines;
-    const by = 48; g.textAlign = 'left'; g.fillStyle = '#fde68a'; g.font = '900 9px system-ui'; g.fillText('📖 STORYTELLER', 16, by);
-    g.fillStyle = '#fff'; g.font = '700 12px system-ui'; show.forEach((l, i) => g.fillText(l, 16, by + 15 + i * 14));
+function wrapW(g, text, mw) { const words = text.split(' '), lines = []; let ln = ''; for (const w of words) { const t = ln ? ln + ' ' + w : w; if (g.measureText(t).width > mw && ln) { lines.push(ln); ln = w; } else ln = t; } if (ln) lines.push(ln); return lines; }
+function drawFightHud() {
+  const g = FV.hg, LW = FL.W, cx = LW / 2, f = F;
+  g.setTransform(FL.dpr * FL.s, 0, 0, FL.dpr * FL.s, 0, 0); g.clearRect(0, 0, LW, 540);
+  // hit sparks and dust, placed where the blow landed in the yard
+  for (const e of f.fx) {
+    const [x, y] = proj(e.x, e.y, 0), k = e.t / .45;
+    if (e.k === 'spark') {
+      const r = (e.big ? 70 : 44) * (.4 + k); g.globalAlpha = 1 - k; g.strokeStyle = e.col; g.lineWidth = e.big ? 6 : 4;
+      g.beginPath(); for (let i = 0; i < 10; i++) { const an = i * .63 + e.x * 7; g.moveTo(x + Math.cos(an) * r * .35, y + Math.sin(an) * r * .35); g.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); } g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, (e.big ? 24 : 14) * (1 - k), 0, 7); g.fill(); g.globalAlpha = 1;
+    } else { g.globalAlpha = (1 - k) * .6; g.fillStyle = '#a8a29e'; for (let i = -2; i <= 2; i++) { g.beginPath(); g.arc(x + i * 22 * (1 + k), y - 6 - k * 14, 12 + k * 16, 0, 7); g.fill(); } g.globalAlpha = 1; }
   }
-  if (f.st !== 'fight' && !f.end) {
-    const me = f.mine[f.a], them = f.theirs[f.b], mid = VH * 0.46;
-    if (f.st === 'intro') {
-      sfText('BOUT ' + f.round, cx, mid - 30, clamp(VW * 0.12, 36, 60));
-      g.font = '900 16px Impact, system-ui'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.fillText(`${me.name.toUpperCase()}  VS  ${them.name.toUpperCase()}`, cx, mid + 16, VW - 30);
-      if (f.say) { g.font = 'italic 600 13px system-ui'; g.fillStyle = '#fde68a'; g.fillText(`${me.name}: "${f.say[0]}"`, cx, mid + 48, VW - 30); g.fillText(`${them.name}: "${f.say[1]}"`, cx, mid + 70, VW - 30); }
+  // health bars, hung the way SF2 hangs them, with a red trail for what was just lost
+  const bar = (m, side) => {
+    const w = LW / 2 - 78, x = side ? cx + 52 : cx - 52 - w, y = 16, h = 24, fr = clamp(m.hp / m.max, 0, 1);
+    m.lag = m.lag == null ? fr : Math.max(fr, m.lag - .006);
+    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+    g.fillStyle = '#7f1d1d'; g.fillRect(x, y, w, h);
+    g.fillStyle = '#ef4444'; side ? g.fillRect(x, y, w * m.lag, h) : g.fillRect(x + w * (1 - m.lag), y, w * m.lag, h);
+    const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, '#fef08a'); gr.addColorStop(1, '#eab308'); g.fillStyle = fr < .25 ? '#f97316' : gr;
+    side ? g.fillRect(x, y, w * fr, h) : g.fillRect(x + w * (1 - fr), y, w * fr, h);
+    g.strokeStyle = '#fde68a'; g.lineWidth = 2; g.strokeRect(x, y, w, h);
+    g.font = '900 17px Impact, system-ui'; g.textBaseline = 'top'; g.lineWidth = 4; g.strokeStyle = '#000'; g.textAlign = side ? 'right' : 'left';
+    const nx = side ? x + w : x, label = m.name.toUpperCase() + '  ·  ' + FX.WEAPONS[m.weapon].name;
+    g.strokeText(label, nx, y + h + 6); g.fillStyle = '#fff'; g.fillText(label, nx, y + h + 6);
+    // power meter
+    const pw = 130, px = side ? x + w - pw : x, py = y + h + 30;
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(px, py, pw, 8); g.fillStyle = m.meter >= 100 ? (Math.floor(F.t * 8) % 2 ? '#38bdf8' : '#e0f2fe') : '#0ea5e9';
+    side ? g.fillRect(px + pw * (1 - m.meter / 100), py, pw * m.meter / 100, 8) : g.fillRect(px, py, pw * m.meter / 100, 8);
+    // the whole crew in gauntlet order
+    const team = side ? f.theirs : f.mine, act = side ? f.b : f.a;
+    team.forEach((t, i) => {
+      const s = 22, xx = side ? x + w - pw - 16 - (i + 1) * (s + 4) : x + pw + 16 + i * (s + 4), yy = py - 7;
+      g.globalAlpha = t.hp > 0 ? 1 : .4; g.fillStyle = t.color || '#555'; g.fillRect(xx, yy, s, s);
+      const im = t.img && t.img.naturalWidth ? t.img : null;
+      if (im) { const k = Math.max(s / im.naturalWidth, s / im.naturalHeight); g.save(); g.beginPath(); g.rect(xx, yy, s, s); g.clip(); g.drawImage(im, xx + s / 2 - im.naturalWidth * k / 2, yy, im.naturalWidth * k, im.naturalHeight * k); g.restore(); }
+      g.fillStyle = '#facc15'; g.fillRect(xx, yy + s - 3, s * clamp(t.hp / t.max, 0, 1), 3);
+      g.strokeStyle = i === act ? '#fde68a' : '#000'; g.lineWidth = i === act ? 2.5 : 1; g.strokeRect(xx, yy, s, s);
+      if (t.hp <= 0) { g.strokeStyle = '#ef4444'; g.lineWidth = 3; g.beginPath(); g.moveTo(xx + 3, yy + 3); g.lineTo(xx + s - 3, yy + s - 3); g.moveTo(xx + s - 3, yy + 3); g.lineTo(xx + 3, yy + s - 3); g.stroke(); }
+      g.globalAlpha = 1;
+    });
+  };
+  bar(f.mine[f.a], 0); bar(f.theirs[f.b], 1);
+  g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(cx - 42, 10, 84, 40); g.strokeStyle = '#fde68a'; g.lineWidth = 2; g.strokeRect(cx - 42, 10, 84, 40);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fde68a'; g.font = '900 11px system-ui'; g.fillText('BOUT', cx, 22); g.font = '900 20px Impact, system-ui'; g.fillStyle = '#fff'; g.fillText(String(f.round), cx, 39);
+  // the storyteller: a small caption under the scoreboard, two lines at a time, never covering the fight
+  if (f.cap && f.cap.text) {
+    g.font = 'italic 600 15px Georgia, serif'; const lines = wrapW(g, f.cap.text, Math.min(560, LW * .5)), pages = Math.ceil(lines.length / 2), pg = Math.floor(f.cap.t / 3.6);
+    if (pg < pages) {
+      const show = lines.slice(pg * 2, pg * 2 + 2), bw = Math.max(...show.map(l => g.measureText(l).width)) + 30, by = 92;
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect ? g.roundRect(cx - bw / 2, by, bw, 12 + show.length * 20, 10) : g.rect(cx - bw / 2, by, bw, 12 + show.length * 20); g.fill();
+      g.fillStyle = '#f5efe0'; g.textBaseline = 'top'; show.forEach((l, i) => g.fillText(l, cx, by + 7 + i * 20));
     }
   }
+  if (!f.ready) { g.font = '900 15px system-ui'; g.fillStyle = '#fde68a'; g.textBaseline = 'middle'; g.fillText('EVERYBODY GETTING OUT THE TRUCKS…', cx, 270); }
+  // the bout card over the yard while the next two walk out
+  if (f.st === 'intro' && f.ready && !f.end) {
+    const me = f.mine[f.a], them = f.theirs[f.b];
+    hudText(g, 'BOUT ' + f.round, cx, 205, 58);
+    g.font = '900 22px Impact, system-ui'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeStyle = '#000'; const vs = `${me.name.toUpperCase()}  VS  ${them.name.toUpperCase()}`;
+    g.strokeText(vs, cx, 252); g.fillStyle = '#fff'; g.fillText(vs, cx, 252);
+    if (f.say) { g.font = 'italic 700 15px system-ui'; g.lineWidth = 4; [[me, f.say[0]], [them, f.say[1]]].forEach(([m, l], i) => { const t = `${m.name}: "${l}"`; g.strokeText(t, cx, 284 + i * 22, LW - 120); g.fillStyle = '#fde68a'; g.fillText(t, cx, 284 + i * 22, LW - 120); }); }
+    if (f.round > 1) { g.font = '800 13px system-ui'; g.fillStyle = '#fff'; g.fillText(`${alive(f.mine).length} left on your side, ${alive(f.theirs).length} on theirs`, cx, 336); }
+  }
+  for (const p of f.p) if (p.combo >= 2 && p.comboT > 0) { g.globalAlpha = Math.min(1, p.comboT * 2); hudText(g, p.combo + ' HITS', p.side ? LW - 150 : 150, 160, 34, p.side ? '#fca5a5' : '#facc15'); g.globalAlpha = 1; }
+  if (f.ban) { const k = f.ban.t / f.ban.dur, sc = 1 + Math.max(0, .25 - f.ban.t) * 2; g.globalAlpha = k > .8 ? (1 - k) * 5 : 1; hudText(g, f.ban.text, cx, 200, 80 * sc, f.ban.color || '#facc15'); g.globalAlpha = 1; }
+  if (f.koFlash > 0) { g.fillStyle = `rgba(255,255,255,${f.koFlash * 5})`; g.fillRect(0, 0, LW, 540); }
+  // controls
+  const live = f.st === 'fight' && !f.end;
+  g.globalAlpha = live ? 1 : .35;
+  const s = f.stick, sx = s.id != null ? s.cx : 150, sy = s.id != null ? s.cy : 430;
+  g.fillStyle = 'rgba(255,255,255,.12)'; g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 3; g.beginPath(); g.arc(sx, sy, 78, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = 'rgba(253,230,138,.75)'; g.beginPath(); g.arc(sx + (s.kx || 0), sy + (s.ky || 0), 32, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '900 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('▲ JUMP', sx, sy - 92);
+  const me = f.mine[f.a];
+  for (const bt of BTNS) {
+    const x = LW - bt.dx, y = bt.y, on = (f.btn.get(bt.id) || 0) > 0, ready = bt.id !== 'power' || me.meter >= 100;
+    g.fillStyle = on ? 'rgba(253,224,71,.85)' : bt.id === 'power' ? (ready ? `rgba(56,189,248,${.45 + .3 * Math.abs(Math.sin(f.t * 6))})` : 'rgba(14,165,233,.18)') : 'rgba(0,0,0,.35)';
+    g.strokeStyle = bt.id === 'power' ? '#7dd3fc' : '#fde68a'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, bt.r, 0, 7); g.fill(); g.stroke();
+    if (bt.id === 'power' && !ready) { g.strokeStyle = '#38bdf8'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, bt.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * me.meter / 100); g.stroke(); }
+    g.fillStyle = '#fff'; g.font = '900 15px Impact, system-ui'; g.fillText(bt.id === 'power' && FX.WEAPONS[me.weapon].throws ? 'THROW' : bt.label, x, y);
+  }
+  g.globalAlpha = 1;
   if (f.end) {
-    const e = f.end, y = VH * 0.34; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, y, VW, 124);
-    sfText(e.won ? 'YOU WIN' : 'YOU LOSE', cx, y + 34, clamp(VW * 0.12, 36, 58), e.won ? '#86efac' : '#ef4444', e.won ? '#14532d' : '#450a0a');
-    g.textAlign = 'center'; g.font = '900 14px system-ui'; g.fillStyle = '#fff'; g.fillText(e.title, cx, y + 72, VW - 30); g.font = '800 12px system-ui'; g.fillText(e.sub, cx, y + 92, VW - 30);
-    if (e.t > 1.2) { g.fillStyle = '#fde68a'; g.font = '900 13px system-ui'; g.fillText('TAP TO DRIVE ON', cx, y + 114); }
-    if (e.narr) { g.font = 'italic 600 13px Georgia, serif'; const lines = wrapLines(e.narr, VW - 60);
-      g.fillStyle = 'rgba(0,0,0,.65)'; rr(16, y + 130, VW - 32, 18 + lines.length * 17, 10); g.fill(); g.fillStyle = '#f5efe0'; g.textAlign = 'left'; lines.forEach((l, i) => g.fillText(l, 30, y + 150 + i * 17)); }
+    const e = f.end, y = 170; g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, y, LW, 150);
+    hudText(g, e.won ? 'YOU WIN' : 'YOU LOSE', cx, y + 44, 64, e.won ? '#86efac' : '#ef4444', e.won ? '#14532d' : '#450a0a');
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 18px system-ui'; g.fillStyle = '#fff'; g.fillText(e.title, cx, y + 90); g.font = '800 14px system-ui'; g.fillText(e.sub, cx, y + 114);
+    if (e.t > 1.2) { g.fillStyle = '#fde68a'; g.font = '900 15px system-ui'; g.fillText('TAP TO DRIVE ON', cx, y + 138); }
   }
 }
 // Pac-Man: four jackers patrol Eden Roc. They take turns scattering and hunting, each with its own way of cutting you off.
@@ -2528,7 +2882,7 @@ function tick(now) {
   updateArrow(now);
   document.body.classList.toggle('cine', !!S.cine);
   updateCamera(dt);
-  renderer.render(scene, camera);
+  if (S.mode !== 'fight') renderer.render(scene, camera);
   drawOverlay(d);
 }
 
@@ -2554,4 +2908,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { narrate, HOP: () => HOP, sendCar, fightNearest, boutResult, sfFrame: () => sfFrame, cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { narrate, HOP: () => HOP, sendCar, fightNearest, fightView: () => FV, cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
