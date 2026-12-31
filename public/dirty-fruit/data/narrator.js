@@ -1,5 +1,5 @@
 // The storyteller: a laid-back porch voice telling the tale of the stolen Fruity Puppy stock as it happens.
-// Each line has a voiced clip at art/narrator/<key>-<n>.mp3 (Speko, gpt-4o-mini-tts, onyx). Captions always show.
+// Each line has a voiced clip at art/narrator/<key>-<n>.mp3 (Speko, Erv's cloned voice on Cartesia). Captions always show.
 export const NARRATOR = {
   start: ["This here's Eden Roc. Real volcano roads, more potholes than people, and one little kitchen that just got cleaned out. Let me tell you how it went."],
   'ch-1': ["Chapter one. Somebody walked into Ipo's kitchen and walked out with every last fruit. Nobody saw nothing. Which, in Eden Roc, means everybody saw something."],
