@@ -1565,14 +1565,14 @@ function updateCamera(dt) {
   if (S.cine) { cineCam(); camInit = false; return; }
   if (S.cam === 'hood') {
     camera.fov = 70; truck.updateMatrixWorld(true); eye.getWorldPosition(camera.position); eye.getWorldQuaternion(camera.quaternion);
-    camera.position.y += (Math.random() - .5) * shake * 0.5;
+    camera.position.y += camWob(shake) * 0.5;
   } else if (S.cam === 'chase') {
     const tall = camera.aspect < 1; camera.fov = (tall ? 72 : 60) + clamp(Math.abs(T.v) * 0.32, 0, 13);
     const back = tall ? 13.5 : 11, up = tall ? 5.6 : 4.4;
     const target = new THREE.Vector3(T.x - fx * back, 0, T.z - fz * back); target.y = Math.max(T.y + up, W.groundY(target.x, target.z) + 2.2);
     const look = new THREE.Vector3(T.x + fx * 14, T.y + 1.2, T.z + fz * 14), k = camInit ? 1 : 1 - Math.exp(-dt * 5);
     camPos.lerp(target, k); camLook.lerp(look, camInit ? 1 : 1 - Math.exp(-dt * 8));
-    camera.position.copy(camPos); camera.position.y += (Math.random() - .5) * shake; camera.up.set(0, 1, 0); camera.lookAt(camLook);
+    camera.position.copy(camPos); camera.position.y += camWob(shake); camera.up.set(0, 1, 0); camera.lookAt(camLook);
   } else if (S.cam === 'left' || S.cam === 'right' || S.cam === 'rear') {
     // the rear view sits ahead of the truck looking back down the road at whoever is chasing you
     const tall = camera.aspect < 1, sd = S.cam === 'left' ? -1 : 1, rx = -fz * sd, rz = fx * sd;
@@ -1585,7 +1585,7 @@ function updateCamera(dt) {
     const look = S.cam === 'rear' ? new THREE.Vector3(T.x - fx * 22, T.y + 0.8, T.z - fz * 22) : new THREE.Vector3(T.x + rx * 16 + fx * 7, T.y + 1.2, T.z + rz * 16 + fz * 7);
     const k = camInit ? 1 : 1 - Math.exp(-dt * 5);
     camPos.lerp(target, k); camLook.lerp(look, camInit ? 1 : 1 - Math.exp(-dt * 8));
-    camera.position.copy(camPos); camera.position.y += (Math.random() - .5) * shake; camera.up.set(0, 1, 0); camera.lookAt(camLook);
+    camera.position.copy(camPos); camera.position.y += camWob(shake); camera.up.set(0, 1, 0); camera.lookAt(camLook);
   } else if (S.cam === 'gta') {
     // GTA 1 and 2: straight down, north up, pulling higher the faster you go
     camera.fov = 50; const hgt = 55 + clamp(Math.abs(T.v) * 1.4, 0, 60);
@@ -1762,6 +1762,9 @@ const canBuzz = typeof navigator !== 'undefined' && typeof navigator.vibrate ===
 let holeTalkT = -99, holeCutT = -99, buzzUntil = 0, buzzLvl = 0, gravelT = 0;
 // the truck hops: a spring on the body that every bump kicks up
 const HOP = { y: 0, v: 0, p: 0, pv: 0 };
+const BODY = { lean: 0, dive: 0, h: 0, v: 0 };
+// road shake on the camera: a quick smooth wobble instead of a new random jump every frame
+const camWob = s => (Math.sin(performance.now() * .041) * .6 + Math.sin(performance.now() * .0273 + 1.3) * .4) * s * .5;
 function hopKick(k) { HOP.v = Math.max(HOP.v, 0) + k; HOP.pv += (Math.random() - 0.4) * k * 0.9; }
 function updateHop(dt) { HOP.v -= 24 * dt; HOP.y += HOP.v * dt; if (HOP.y < 0) { HOP.y = 0; HOP.v = HOP.v < -0.6 ? -HOP.v * 0.3 : 0; } HOP.pv += (-HOP.p * 90 - HOP.pv * 9) * dt; HOP.p += HOP.pv * dt; }
 function buzz(ms, lvl, pattern) {
@@ -2860,13 +2863,18 @@ function tick(now) {
     if (frame % 2 === 0) drawMini();
     if (frame % 15 === 0 && !$('mapWrap').hidden) drawBig();
   }
-  truck.position.set(T.x, T.y + HOP.y, T.z); truck.rotation.set(-T.pitch + HOP.p * 0.6, T.h, T.roll + HOP.p * 0.25);
+  // the body leans out in a turn, dips its nose under the brakes and squats when you floor it
+  if (S.mode === 'drive' && dt > 0) {
+    const dh = Math.atan2(Math.sin(T.h - BODY.h), Math.cos(T.h - BODY.h)), yr = dh / dt, acc = (T.v - BODY.v) / dt; BODY.h = T.h; BODY.v = T.v;
+    BODY.lean = damp(BODY.lean, clamp(T.v * yr * .0055, -.075, .075), 6, dt); BODY.dive = damp(BODY.dive, clamp(-acc * .006, -.04, .06), 5, dt);
+  }
+  truck.position.set(T.x, T.y + HOP.y, T.z); truck.rotation.set(-T.pitch + HOP.p * 0.6 + BODY.dive, T.h, T.roll + HOP.p * 0.25 + BODY.lean);
   wheels.forEach((wh, i) => { wh.pivot.position.y = 0.45 + T.wheelY[i] * Math.cos(T.pitch); wh.spin.rotation.x = T.spin; if (i < 2) wh.pivot.rotation.y = -T.steer; });
   glbWheels.forEach((w, i) => { w.rotation.x = T.spin; if (i < 2) w.rotation.y = -T.steer; });
   wheelMesh.rotation.z = T.steer * 2.2;
   blob.position.set(T.x, W.terrainY(T.x, T.z) + 0.12, T.z); blob.rotation.y = T.h; blob.material.opacity = Math.max(0, 1 - T.air * 2);
   cargoGroup.position.y = (T.vis || 0) > 5 ? Math.random() * 0.03 : 0;
-  { const b = S.kick + Math.min(0.03, (T.vis || 0) * 0.003); rearPhoto.position.y = REAR_Y + (Math.random() - .3) * b * 0.55; rearPhoto.rotation.z = (Math.random() - .5) * b * 0.18; }
+  { const b = S.kick + Math.min(0.03, (T.vis || 0) * 0.003); rearPhoto.position.y = REAR_Y + (camWob(1) + .1) * b * 0.55; rearPhoto.rotation.z = Math.sin(performance.now() * .019) * b * 0.09; }
   skyMat.uniforms.t.value = now / 1000; sky.position.copy(camera.position);
   const rr2 = S.rain ? 1 : 0; skyMat.uniforms.rain.value += (rr2 - skyMat.uniforms.rain.value) * Math.min(1, dt);
   const wet = skyMat.uniforms.rain.value;

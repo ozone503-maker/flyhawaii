@@ -593,6 +593,8 @@ export function* buildWindow(cx, cz, quality = 1) {
 
 // ---------- truck ----------
 export const TRUCK = { wb: 3.1, track: 1.65, ride: 0, mass: 1 };
+// full-gas pull: strong off the line, building to top speed over about ten seconds so the speed is something you feel coming
+const ACCEL = 9, ACCEL_K = .3;
 // Night Driver gearbox: gear tops in Night Driver speed units, 1 unit = 23.2 m/s (52 mph)
 export const GEAR_TOP = [0, .62, .92, 1.18, 1.42, 1.68], SPEED_UNIT = 23.2;
 const G = 9.8;
@@ -615,15 +617,18 @@ export class Truck {
     const onRoad = info.onRoad, offRoadness = onRoad ? 0 : smoothstep(0, 3, info.edge);
     const grounded = this.air < 0.05;
     // steering
-    const sp = Math.abs(this.v), maxSteer = 0.62 / (1 + sp / 13);
-    this.steer += (inp.steer * maxSteer - this.steer) * Math.min(1, dt * 7);
+    // the wheels can only turn as far as the tires can hold (about 1.4 g, arcade grip), so high speed means wide, steady turns instead of snapping round;
+    // small thumb moves do small things (a gentle curve near center), and the wheel turns a little slower at speed so the truck doesn't twitch
+    const sp = Math.abs(this.v), maxSteer = Math.min(0.62, Math.atan(TRUCK.wb * 14 / Math.max(1, sp * sp)));
+    const sIn = Math.sign(inp.steer) * Math.abs(inp.steer) ** 1.15;
+    this.steer += (sIn * maxSteer - this.steer) * Math.min(1, dt * (7 - Math.min(3, sp / 14)));
     // engine, brakes, drag
     const vmax = info.type === 'P' || info.type === 'T' ? 40 : onRoad ? (info.paved ? 33 : 27) : 14;
     let a = 0;
     if (grounded) {
       if (inp.auto) {
         const vtop = info.type === 'P' || info.type === 'T' ? 70 : onRoad ? (info.paved ? 62 : 55) : 18;
-        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * 26 * Math.max(0, 1 - this.v / vtop) ** 0.6;
+        if (inp.gas > .03) a = this.v < -0.3 ? inp.gas * 12 : inp.gas * ACCEL * Math.max(0, 1 - this.v / vtop) ** ACCEL_K;
         else if (inp.rev > .03) a = this.v > 0.3 ? -inp.rev * 12 : -inp.rev * 5 * Math.max(0, 1 + this.v / 10);
         if (inp.brake > .03) a += -Math.sign(this.v) * inp.brake * (9 + Math.abs(this.v) * 0.3);
       } else if (inp.gear) {
