@@ -1102,6 +1102,8 @@ function ipo(text) { sayLine('Ipo: ' + text); }
 // ---- who's in the truck: a little window with their faces, and the talk in the cab ----
 const pickL = a => a[Math.floor(Math.random() * a.length)];
 let talkingId = null, talkingT = 0, carTalkT = 12, banterQ = [];
+// the storyteller fills the quiet stretches of road now and then
+let driveNarrT = 45;
 // ---- the storyteller: a porch voice narrating the whole run, with a voiced clip for every line (art/narrator) ----
 const narrEl = (() => { const d = document.createElement('div'); d.id = 'narr'; document.body.appendChild(d); const st = document.createElement('style');
   st.textContent = '#ipoText .nb{font:900 10px system-ui;letter-spacing:.06em;color:#fde68a;margin-right:4px}#ipoText .nt{font:italic 600 1em Georgia,serif}#narr{position:fixed;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translateX(-50%);width:min(92vw,520px);z-index:12;pointer-events:none;padding:7px 12px 8px;border-radius:12px;background:rgba(0,0,0,.6);color:#f5efe0;font:italic 600 13px/1.35 Georgia,serif;opacity:0;transition:opacity .5s}#narr.on{opacity:1}#narr b{font:900 9px system-ui;letter-spacing:.08em;color:#fde68a;display:block;font-style:normal;margin-bottom:2px}body.fight #narr{display:none}';
@@ -1147,6 +1149,7 @@ function drawCrewWin() {
 function updateCarTalk(dt) {
   if (talkingT > 0) { talkingT -= dt; if (talkingT <= 0) { talkingId = null; drawCrewWin(); } }
   if (banterQ.length) { banterQ[0].t -= dt; if (banterQ[0].t <= 0) { const b = banterQ.shift(); const [nm, ...rest] = b.line.split(': '); const id = W.CREW.find(c => c.name === nm)?.id; if (id) talk(id, rest.join(': ')); else $('ipoText').textContent = b.line; } return; }
+  driveNarrT -= dt; if (driveNarrT <= 0) { driveNarrT = 50 + Math.random() * 40; if (Math.abs(T.v) > 3) narrate('drive', { chance: 0.7 }); }
   carTalkT -= dt; if (carTalkT > 0) return;
   carTalkT = S.riders.length ? 9 + Math.random() * 8 : 22 + Math.random() * 12;
   const inTruck = new Set(['jessie', ...S.riders]);
@@ -2191,7 +2194,8 @@ function knockOut(side) {
   const team = side ? F.theirs : F.mine, f = team[side ? F.b : F.a];
   f.hp = 0; F.st = 'ko'; F.stT = 2.4;
   const other = (side ? F.mine[F.a] : F.theirs[F.b]), nextT = alive(side ? F.theirs : F.mine)[0], left = Math.round(other.hp / other.max * 100);
-  F.narr = nextT ? `${f.name} is out. ${other.name} stays in with ${left}% left, and ${nextT.name} comes in fresh.` : `${f.name} is out, and that's the last of them.`;
+  const told = narrate(side ? 'kowin' : 'kolose', { force: true, now: true, noCaption: true });
+  F.narr = (told ? told + ' ' : '') + (nextT ? `${f.name} is out. ${other.name} stays in with ${left}% left, and ${nextT.name} comes in fresh.` : `${f.name} is out, and that's the last of them.`);
   beep(90, .4, 'sawtooth', .12); buzz(side ? 60 : 260, side ? 2 : 4, side ? null : [120, 60, 120]);
   if (side) ipo(pickL([`${f.name} stay sleeping. Next!`, `Down goes ${f.name}!`, `${f.name} is done.`]));
 }
