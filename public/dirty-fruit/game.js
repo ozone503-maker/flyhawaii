@@ -17,7 +17,7 @@ import { NARRATOR } from './data/narrator.js';
 for (const id in MORE_IDLE) { CAR[id] = CAR[id] || {}; CAR[id].idle = [...(CAR[id].idle || []), ...MORE_IDLE[id]]; }
 const ALL_BANTER = [...BANTER, ...MORE_BANTER];
 import { SCENES, RUMORS } from './data/story.js';
-import { trunkCount, makeNews, ITEM, isStolen, growsOwn } from './trade.js';
+import { trunkCount, makeNews, ITEM, isStolen, growsOwn, STOLEN } from './trade.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
@@ -1045,9 +1045,9 @@ const TRIM = ['#d4232a', '#fbbf24', '#4ade80']; // lehua red, gold, fern green
 const S = { mode: 'title', time: 0, smooth: 0, kdu: 0, walletPulse: 0, shake: 0, kick: 0, flash: 0, cond: 100, cam: 'chase', topH: 150, rain: false, sound: true, cargo: null, deliveries: 0, jobStep: 0, stash: 0, trunk: {}, spotStock: null, tyres: [100, 100, 100, 100], tireRate: [1, 1, 1, 1], car: 100 };
 const P = { steer: 0, targetSteer: 0, wheel: 0, gear: 1, rpm: .18, gas: 0, gasTarget: 0, brake: 0, brakeTarget: 0, rev: 0, revTarget: 0 };
 try { const sv = JSON.parse(localStorage.getItem('dirty-fruit') || '{}'); S.kdu = sv.kdu ?? 150; S.deliveries = sv.deliveries || 0; S.stash = sv.stash || 0; S.trunk = sv.trunk || {}; S.spotStock = sv.spotStock || null; S.tyres = sv.tyres || [100, 100, 100, 100]; S.tireRate = sv.tireRate || [0, 1, 2, 3].map(() => 0.65 + Math.random() * 0.8); S.car = sv.car ?? 100; S.paint = sv.paint || null; S.riders = (sv.riders || []).slice(0, 2); S.chapter = sv.chapter || 0; S.met = sv.met || []; S.deals = sv.deals || 0; S.dealsAt = sv.dealsAt || 0; S.recovered = sv.recovered || 0; S.recAt = sv.recAt || 0; S.backBought = sv.backBought || 0; S.clues = sv.clues || []; S.path = sv.path || {}; S.mood = sv.mood || {}; S.free = sv.free || null; S.seen = sv.seen || []; } catch (e) { S.kdu = 150; }
-S.recovered = S.recovered || 0; S.recAt = S.recAt || 0; S.backBought = S.backBought || 0; S.clues = S.clues || []; S.path = S.path || {}; S.mood = S.mood || {}; S.seen = S.seen || [];
+S.recovered = S.recovered || 0; S.recAt = S.recAt || 0; S.mstep = S.mstep || 0; S.gig = null; S.backBought = S.backBought || 0; S.clues = S.clues || []; S.path = S.path || {}; S.mood = S.mood || {}; S.seen = S.seen || [];
 S.chapter = S.chapter || 0; S.met = S.met || []; S.riders = S.riders || []; S.deals = S.deals || 0; S.dealsAt = S.dealsAt || 0;
-function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), riders: S.riders, chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt, recovered: S.recovered, recAt: S.recAt, backBought: S.backBought, clues: S.clues, path: S.path, mood: S.mood, free: S.free, seen: S.seen })); } catch (e) { } }
+function save() { try { localStorage.setItem('dirty-fruit', JSON.stringify({ kdu: S.kdu, deliveries: S.deliveries, paint: S.paint, stash: S.stash, trunk: S.trunk, spotStock: S.spotStock, tyres: S.tyres.map(Math.round), tireRate: S.tireRate, car: Math.round(S.car), riders: S.riders, chapter: S.chapter, met: S.met, deals: S.deals, dealsAt: S.dealsAt, recovered: S.recovered, recAt: S.recAt, backBought: S.backBought, mstep: S.mstep || 0, clues: S.clues, path: S.path, mood: S.mood, free: S.free, seen: S.seen })); } catch (e) { } }
 let floaters = [], cleanT = 0, shiftPromptT = 0, shiftCooldown = 0, arrivalBanner = { text: '', sub: '', color: '#4ade80', t: 0 };
 const GFX = { drops: Array.from({ length: 26 }, () => ({ x: Math.random(), y: Math.random(), r: rnd(2, 6), v: rnd(.02, .08) })) };
 
@@ -1098,7 +1098,8 @@ $('sound').onclick = e => { e.stopPropagation(); S.sound = !S.sound; $('sound').
 // ---- crew line (Night Driver's Ruch slot, filled by Ipo) ----
 // one talk box for everybody: while the storyteller has it, other lines wait and the newest one shows after
 let heldLine = null;
-function sayLine(t) { if (performance.now() < narrUntil) { heldLine = t; return false; } $('ipoText').textContent = t; return true; }
+let sayHide = 0;
+function sayLine(t) { t = String(t).replace(/^🎲 DM: /, '').split(/(?<=[.!?])\s/)[0]; $('ipoText').textContent = t; $('ipo').classList.remove('quiet'); clearTimeout(sayHide); sayHide = setTimeout(() => $('ipo').classList.add('quiet'), 3500); return true; }
 function ipo(text) { sayLine('Ipo: ' + text); }
 // ---- who's in the truck: a little window with their faces, and the talk in the cab ----
 const pickL = a => a[Math.floor(Math.random() * a.length)];
@@ -1122,12 +1123,12 @@ function narrate(key, o = {}) {
   let dur = 2 + text.length * 0.065;
   if (S.sound) { const a = new Audio('art/narrator/' + key + '-' + i + '.mp3'); a.volume = 1; a.play().catch(() => {}); narrAudio = a; a.onloadedmetadata = () => { if (a.duration) { narrUntil = performance.now() + a.duration * 1000 + 600; clearTimeout(narrHide); narrHide = setTimeout(narrDone, a.duration * 1000 + 1400); } }; }
   narrUntil = performance.now() + dur * 1000;
-  if (!o.noCaption) { $('ipoText').innerHTML = '<b class="nb">📖 STORYTELLER</b> <i class="nt">' + text + '</i>'; heldLine = null; }
+  // Jan 1: too much writing. The storyteller is voice only now
   clearTimeout(narrHide); narrHide = setTimeout(narrDone, dur * 1000 + 800);
   return text;
 }
 function narrDone() { narrUntil = 0; if (heldLine) { const t = heldLine; heldLine = null; $('ipoText').textContent = t; } if (narrQ) { const [k, o] = narrQ; narrQ = null; setTimeout(() => narrate(k, { ...o, now: true }), 500); } }
-function talk(id, line) { if (!line || !CREWK[id]) return; if (!sayLine(CREWK[id].name + ': ' + line)) return; talkingId = id; talkingT = 3.2; drawCrewWin(); }
+function talk(id, line) { if (!line || !CREWK[id]) return; talkingId = id; talkingT = 3.2; drawCrewWin(); }
 function dm(text) { sayLine('🎲 DM: ' + text); talkingId = null; drawCrewWin(); }
 // somebody in the truck reacts to what just happened (riders first, Jessie when riding alone)
 function react(moment, chance = 1) {
@@ -1149,7 +1150,7 @@ function drawCrewWin() {
 }
 function updateCarTalk(dt) {
   if (talkingT > 0) { talkingT -= dt; if (talkingT <= 0) { talkingId = null; drawCrewWin(); } }
-  if (banterQ.length) { banterQ[0].t -= dt; if (banterQ[0].t <= 0) { const b = banterQ.shift(); const [nm, ...rest] = b.line.split(': '); const id = W.CREW.find(c => c.name === nm)?.id; if (id) talk(id, rest.join(': ')); else $('ipoText').textContent = b.line; } return; }
+  if (banterQ.length) { banterQ[0].t -= dt; if (banterQ[0].t <= 0) { const b = banterQ.shift(); const [nm, ...rest] = b.line.split(': '); const id = W.CREW.find(c => c.name === nm)?.id; if (id) talk(id, rest.join(': ')); } return; }
   driveNarrT -= dt; if (driveNarrT <= 0) { driveNarrT = 50 + Math.random() * 40; if (Math.abs(T.v) > 3) narrate('drive', { chance: 0.7 }); }
   carTalkT -= dt; if (carTalkT > 0) return;
   carTalkT = S.riders.length ? 9 + Math.random() * 8 : 22 + Math.random() * 12;
@@ -1204,7 +1205,7 @@ const STORY = [
     intro: 'Down the hill, the last of it. Dinny, Dave, Skippy, Gavin and Rich. Somebody down here knows who started all this.',
     clue: 'You got most of it back. Whoever took it is still out there, and now they know you\'re looking.' },
 ];
-const STOLEN_LB = STORY.reduce((n, c) => n + c.back, 0);
+let STOLEN_LB = 0; // set once the place missions are defined
 const CH = () => STORY[Math.min(S.chapter, STORY.length - 1)];
 // the crew from the first three chapters are around from the start, so you can hire a real crew right away. The story still has you meet them.
 const STARTERS = ['ipo', 'ryan', 'erv', 'monkey', 'jeff', 'shockbot', 'vidu', 'dia', 'dirtyblakk', 'buffbro', 'tank'];
@@ -1225,41 +1226,55 @@ function stolenSpot() {
   let best = null, bd = 1e9; for (const s of TRADE.SPOTS) { if (growsOwn(s) || (s.who && !known(s.who))) continue; if (!s.sells.some(i => isStolen(i) && s.stock[i] > 0)) continue; const d = Math.hypot(s.x - T.x, s.z - T.z); if (d < bd) { bd = d; best = s; } }
   return best;
 }
-function mission() {
-  if (!job) return null;
-  const ch = CH(), chDone = S.chapter >= STORY.length, total = chDone ? 1 : ch.crew.length + 1, met = chDone ? 0 : ch.crew.filter(id => S.met.includes(id)).length;
-  const need = chDone ? 0 : Math.max(0, ch.back - (S.recovered - S.recAt)), head = chDone ? 'EDEN ROC' : 'CHAPTER ' + (S.chapter + 1) + ' · ' + ch.title;
-  const bar = chDone ? null : { now: Math.min(ch.back, S.recovered - S.recAt), of: ch.back, label: 'lb back to Ipo' };
-  if (job.kind === 'meet') {
-    const c = CREWK[job.crew], w = W.CREW.find(x => x.id === job.crew);
-    const how = job.crew === 'ipo' ? `Ipo is right next door on ${roadLabel(w && w.road)}. Pull into her driveway and tap DEAL to hear what got taken.` : `${c.name} lives on ${roadLabel(w && w.road) || 'the ladder'}. Pull into the driveway and tap DEAL. ${c.name} might know who took Ipo's stock.`;
-    return { head, step: `${met + 1} OF ${total}`, goal: `Meet ${c.name}`, how, color: c.color, x: job.x, z: job.z, to: c.name, bar };
-  }
-  if (job.kind === 'back') {
-    const sp = stolenSpot(), nm = sp ? sp.name : '';
-    return { head, step: `${total} OF ${total}`, goal: sp ? `Buy back Ipo's stock at ${nm}` : 'Find Ipo\'s stolen stock', how: sp ? `Tap DEAL there. They want something first: a fight, a dice roll or a trade. Then buy the stolen Fruity Puppy stock. ${need} lb to go.` : `Nobody has any right now. Check the Eden Roc group posts. ${need} lb to go.`, color: '#f472b6', x: sp && sp.x, z: sp && sp.z, to: nm, bar };
-  }
-  if (job.kind === 'home') return { head, step: `${total} OF ${total}`, goal: 'Bring the stock home to Ipo', how: `You have ${S.backBought} lb of her stock in the trunk. Pull into Ipo's, tap DEAL and hand it over. Jackers want it, so don't stop.`, color: '#f472b6', x: job.x, z: job.z, to: 'Ipo', bar };
-  return { head, step: '', goal: 'Run deals around Eden Roc', how: 'You got the stock back. Buy low, sell high off the group posts, and stash your KDU at FlashTown.', color: '#fbbf24', x: null, z: null, to: '', bar: null };
+// Jan 1: "It's just drive into bushes and then fight." Missions are now places. Each step: drive to a named place, pull in and stop,
+// and something happens right there (stock back, jars shipped, KDU paid). No menus, no challenges, no reading.
+function chapterSteps(c) {
+  const ch = STORY[Math.min(c, STORY.length - 1)], crew = ch.crew.filter(id => id !== 'ipo').slice(0, c === 0 ? 2 : 3), per = Math.max(2, Math.round(ch.back / crew.length));
+  const st = [];
+  if (c === 0) st.push({ k: 'start', who: 'ipo' });
+  crew.forEach(id => st.push({ k: 'get', who: id, lb: per }));
+  st.push({ k: 'home', who: 'ipo' });
+  st.push({ k: c % 2 ? 'market' : 'post', jars: 4 + c * 2 });
+  return st;
 }
+const PLACE_NAME = { ipo: "Ipo's", ryan: 'Rooster Island', erv: "Erv's", jessie: 'FlashTown' };
+function stepPlace(st) {
+  if (st.k === 'post' || st.k === 'market') { const l = LMK[st.k], q = l.stop || l; return { x: q.x, z: q.z, name: st.k === 'post' ? 'the post office' : 'the farmers market', at: st.k, color: st.k === 'post' ? '#3b82f6' : '#16a34a' }; }
+  const sp = crewSpot(st.who); return { x: sp.x, z: sp.z, name: PLACE_NAME[st.who] || CREWK[st.who].name + "'s", at: 'safe-' + st.who, who: st.who, color: CREWK[st.who].color };
+}
+STOLEN_LB = STORY.reduce((n, c, i) => n + chapterSteps(i).reduce((m, st) => m + (st.lb || 0), 0), 0);
+function curStep() { if (S.chapter >= STORY.length) return null; const st = chapterSteps(S.chapter); return st[Math.min(S.mstep || 0, st.length - 1)]; }
+function mission() {
+  if (S.gig && S.gig.on) {
+    const g = S.gig, sp = g.stage === 'pick' ? g.a : g.b, left = Math.max(0, Math.round(g.until - S.time));
+    return { head: 'EDEN ROC GROUP DEAL', step: '', goal: (g.stage === 'pick' ? 'Pick up at ' : 'Drop off at ') + spotName(sp), how: `${g.qty} ${g.item} · ${g.pay} KDU · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, color: '#1877f2', x: sp.x, z: sp.z, to: spotName(sp), chip: '' };
+  }
+  const st = curStep(); if (!st) return { head: 'EDEN ROC', step: '', goal: 'Work the deals', how: 'Watch for Eden Roc group deals', color: '#fbbf24', x: null, z: null, to: '', chip: '' };
+  const pl = stepPlace(st), ch = CH(), head = 'CHAPTER ' + (S.chapter + 1) + ' · ' + ch.title, chip = S.backBought ? S.backBought + ' LB IN THE TRUCK' : '';
+  const goal = st.k === 'home' ? "Bring it to Ipo's" : 'Go to ' + pl.name;
+  const how = st.k === 'start' ? 'Find out what got taken' : st.k === 'get' ? `Get ${st.lb} lb of Ipo's stock back` : st.k === 'home' ? `${S.backBought} lb of her stock in the truck` : st.k === 'post' ? `Ship ${st.jars} jars of Fruity Puppy` : `Sell ${st.jars} jars of Fruity Puppy`;
+  return { head, step: '', goal, how, color: pl.color, x: pl.x, z: pl.z, to: pl.name, chip };
+}
+const spotName = sp => sp.kind === 'crew' ? (PLACE_NAME[sp.who] || sp.name + "'s") : sp.name.replace("'s place", "'s");
 const misEl = (() => { const d = document.createElement('div'); d.id = 'mission'; d.innerHTML = '<div class="h"></div><div class="g"></div><div class="w"></div><div class="d"><i></i><b></b><span></span></div><div class="bar"><u></u><em></em></div>'; return d; })();
 { const st = document.createElement('style'); st.textContent = `#mission{position:absolute;left:10px;right:122px;top:calc(max(6px,env(safe-area-inset-top)) + 2px);z-index:5;pointer-events:none;background:linear-gradient(180deg,rgba(10,14,8,.9),rgba(4,6,4,.9));border:2px solid #fbbf24;border-radius:14px;padding:7px 10px 8px;box-shadow:0 6px 18px rgba(0,0,0,.55);color:#fff}
 #mission .h{font:900 9px system-ui;letter-spacing:.12em;color:#fde68a;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mission .g{font:900 16px/1.15 system-ui;margin:2px 0 3px}#mission .w{font:600 11px/1.3 system-ui;color:#e8e2cf}
+#mission .g{font:900 17px/1.15 system-ui;margin:2px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mission .w{font:700 11px/1.3 system-ui;color:#e8e2cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#mission .bar{display:none!important}
 #mission .d{display:flex;align-items:center;gap:7px;margin-top:5px}#mission .d i{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:16px solid #4ade80;transition:transform .2s linear}
 #mission .d b{font:900 15px system-ui;color:#4ade80}#mission .d span{font:800 10px system-ui;letter-spacing:.06em;color:#bbf7d0;opacity:.85}
 #mission .bar{position:relative;height:14px;margin-top:6px;background:rgba(255,255,255,.12);border-radius:7px;overflow:hidden}#mission .bar u{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#f472b6,#fbbf24);text-decoration:none}#mission .bar em{position:absolute;inset:0;font:800 9px/14px system-ui;text-align:center;font-style:normal;letter-spacing:.05em;text-shadow:0 1px 3px #000}
 #mission.pulse{animation:misP 1.2s ease-out 2}@keyframes misP{0%{box-shadow:0 0 0 0 rgba(251,191,36,.9)}100%{box-shadow:0 0 0 18px rgba(251,191,36,0)}}
 #mission[hidden],body.fight #mission,body.cine #mission{display:none}
 #hud{display:none!important}
-#ipo{top:var(--capTop,120px)!important;left:10px!important;right:122px!important;padding:0!important;justify-content:flex-start!important}#ipo span{font-size:11px!important;text-align:left!important;max-width:none!important;padding:4px 8px!important;border-left-width:3px!important}
+#ipo{top:var(--capTop,120px)!important;left:10px!important;right:122px!important;padding:0!important;justify-content:flex-start!important}#ipo span{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important}
+#tradeSheet .icard .bl,#tradeSheet .said{display:none!important}#ipo{transition:opacity .4s}#ipo.quiet{opacity:0}#cyoa p{font-size:15px!important}#ipo span{font-size:11px!important;text-align:left!important;max-width:none!important;padding:4px 8px!important;border-left-width:3px!important}
 #crewWin{left:auto!important;right:10px!important;top:var(--crewTop,260px)!important}
 #narr{display:none!important}`; document.head.appendChild(st); }
 misEl.hidden = true; $('wrap').appendChild(misEl);
 let misKey = '';
 function drawMission(force) {
   const m = mission(); misEl.hidden = !m || S.mode === 'title'; if (!m) return;
-  const key = m.head + m.goal + m.how + m.step + (m.bar ? m.bar.now : '');
+  const key = m.head + m.goal + m.how + m.chip;
   if (key !== misKey || force) {
     misKey = key; misEl.style.borderColor = m.color;
     misEl.querySelector('.h').textContent = (m.step ? 'MISSION ' + m.step + ' · ' : '') + m.head;
@@ -1273,7 +1288,7 @@ function drawMission(force) {
     d.style.display = ''; const dist = Math.hypot(m.x - T.x, m.z - T.z), br = Math.atan2(m.x - T.x, m.z - T.z), rel = TOPV() ? Math.PI - br : T.h - br;
     d.querySelector('i').style.transform = `rotate(${rel}rad)`;
     d.querySelector('b').textContent = dist < 25 ? 'YOU\'RE HERE' : dist > 300 ? (dist / 1609).toFixed(1) + ' MI' : Math.round(dist * 3.28) + ' FT';
-    d.querySelector('span').textContent = dist < 25 ? 'TAP DEAL' : (m.to ? 'TO ' + m.to.toUpperCase() : '');
+    d.querySelector('span').textContent = dist < 25 ? 'PULL IN AND STOP' : m.chip;
   }
   // the storyteller and the crew talk sit right under the card; the crew window moves under the map on the right
   const r = misEl.getBoundingClientRect(), side = document.querySelector('.side');
@@ -1296,38 +1311,110 @@ function drawDoneStamp() {
 }
 function nextJob(announce = true) {
   { let n = 0; for (const k in S.trunk || {}) if (isStolen(k)) n += S.trunk[k]; S.backBought = Math.min(S.backBought || 0, n); }
-  const ch = CH(), done = S.chapter >= STORY.length, left = done ? [] : ch.crew.filter(id => !S.met.includes(id));
-  if (left.length) {
-    const id = left[0], c = CREWK[id], sp = crewSpot(id);
-    job = { kind: 'meet', at: 'safe-' + id, crew: id, mode: ch.title, text: `Go meet ${c.name}. Pull up to their driveway and deal.`, x: sp.x, z: sp.z };
-  } else if (!done) {
-    const n = Math.max(0, ch.back - (S.recovered - S.recAt)), sp = crewSpot('ipo');
-    job = S.backBought > 0 && sp ? { kind: 'home', at: 'safe-ipo', crew: 'ipo', mode: ch.title, text: `Bring the Fruity Puppy stock in your trunk home to Ipo. ${n} lb still to get back this chapter.`, x: sp.x, z: sp.z }
-      : { kind: 'back', at: null, mode: ch.title, text: `Buy back ${n} more lb of stolen Fruity Puppy stock and bring it home to Ipo. Look for it on the deal sheets.` };
-  } else job = { kind: 'free', at: null, mode: 'EDEN ROC', text: 'You got the stock back. Whoever took it is still out there. Work the group posts and the price swings.' };
+  const st = curStep();
+  // lost the stock to jackers on the way home: go get it again
+  if (st && st.k === 'home' && !S.backBought) { const all = chapterSteps(S.chapter), i = all.findIndex(x => x.k === 'get'); if (i >= 0) S.mstep = i; }
+  const s2 = curStep(), ch = CH();
+  if (S.gig && S.gig.on) { const sp = S.gig.stage === 'pick' ? S.gig.a : S.gig.b; job = { kind: 'gig', at: null, crew: sp.who || null, x: sp.x, z: sp.z, mode: 'DEAL' }; }
+  else if (s2) { const pl = stepPlace(s2); job = { kind: 'step', k: s2.k, at: pl.at, crew: pl.who || null, x: pl.x, z: pl.z, mode: ch.title }; }
+  else job = { kind: 'free', at: null, mode: 'EDEN ROC' };
   $('mode').textContent = job.mode;
   if (announce) { misEl.classList.remove('pulse'); void misEl.offsetWidth; misEl.classList.add('pulse'); }
   misKey = ''; drawMission();
   updateHud();
 }
+// pulling in: stop in the driveway and the place comes to you
+let arrBusy = false, arrCool = 0;
+const arrEl = (() => { const d = document.createElement('div'); d.id = 'arrCard'; d.hidden = true; d.innerHTML = '<i></i><div><b></b><p></p><div class="c"></div></div>'; return d; })();
+{ const st = document.createElement('style'); st.textContent = `#arrCard{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--arrBot,260px);z-index:9;width:min(92vw,360px);display:flex;gap:10px;align-items:center;background:linear-gradient(180deg,rgba(14,20,10,.95),rgba(4,6,4,.95));border:2px solid #fbbf24;border-radius:16px;padding:9px 11px;box-shadow:0 10px 26px rgba(0,0,0,.6);pointer-events:none;animation:arrIn .35s ease-out}
+#arrCard[hidden]{display:none}#arrCard i{width:58px;height:58px;border-radius:50%;flex:none;background:#222 center 15%/cover no-repeat;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:900 26px system-ui;font-style:normal}
+#arrCard b{display:block;font:900 17px system-ui;color:#fde68a}#arrCard p{margin:1px 0 5px;font:italic 600 13px/1.25 Georgia,serif;color:#f5efe0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#arrCard .c{display:flex;gap:5px;flex-wrap:wrap}#arrCard .c span{font:900 12px system-ui;border-radius:999px;padding:3px 9px;background:#14532d;color:#bbf7d0}#arrCard .c span.m{background:#7f1d1d;color:#fecaca}
+@keyframes arrIn{from{transform:translateX(-50%) scale(.7);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}body.fight #arrCard{display:none}`; document.head.appendChild(st); }
+$('wrap').appendChild(arrEl);
+let arrHide = 0;
+function arriveCard(who, title, line, chips, color) {
+  const im = who && crewImg[who], ok = im && im.complete && im.naturalWidth, f = arrEl.querySelector('i');
+  f.style.backgroundColor = who && CREWK[who] ? CREWK[who].color : color || '#fbbf24'; f.style.backgroundImage = ok ? `url(${im.src})` : 'none'; f.textContent = ok ? '' : who && CREWK[who] ? CREWK[who].name[0] : (title.includes('POST') ? '✉️' : title.includes('MARKET') ? '🧺' : '📦');
+  arrEl.style.borderColor = color || '#fbbf24'; arrEl.querySelector('b').textContent = title; arrEl.querySelector('p').textContent = line || '';
+  arrEl.querySelector('.c').innerHTML = chips.map(([t, minus]) => `<span class="${minus ? 'm' : ''}">${t}</span>`).join('');
+  document.documentElement.style.setProperty('--arrBot', Math.round(VH - layout().dashTop + 70) + 'px');
+  arrEl.hidden = false; arrEl.style.animation = 'none'; void arrEl.offsetWidth; arrEl.style.animation = '';
+  clearTimeout(arrHide); arrHide = setTimeout(() => { arrEl.hidden = true; }, 3600);
+  chime(true); buzz(70, 2, [50, 40, 90]); S.walletPulse = .5;
+}
+const GET_LINES = ["Found it in the back. It's yours.", "Don't ask me where it came from.", 'Take it before somebody sees.', 'Some guy sold me this at 5am.', 'Tell Ipo I had nothing to do with it.'];
+function checkArrive(dt) {
+  arrCool = Math.max(0, arrCool - dt);
+  if (arrBusy && !S.cine) arrBusy = false;
+  if (S.mode !== 'drive' || S.cine || arrBusy || arrCool > 0 || !job || job.x == null) return;
+  if (S.gig && S.gig.on && S.time > S.gig.until) { pushFloater(VW / 2, VH * .42, 'TOO LATE, THE DEAL IS GONE', '#fca5a5', 2.2); S.gig = null; gigT = 70 + Math.random() * 40; nextJob(false); return; }
+  if (Math.hypot(job.x - T.x, job.z - T.z) > 17 || Math.abs(T.v) > 3.5) return;
+  arrBusy = true; const title = (mission() || {}).to || '';
+  startCine('arrive', { x: job.x, z: job.z, title: title.toUpperCase(), sub: '', color: (mission() || {}).color, force: true, then: () => { arrBusy = false; arrCool = 4; doArrive(); } });
+}
+function doArrive() {
+  if (S.gig && S.gig.on) {
+    const g = S.gig;
+    if (g.stage === 'pick') { g.stage = 'drop'; arriveCard(g.a.who, spotName(g.a).toUpperCase(), 'Loaded. Now get it over there.', [[`+${g.qty} ${g.item.toUpperCase()}`]], '#1877f2'); }
+    else { S.kdu += g.pay; arriveCard(g.b.who, spotName(g.b).toUpperCase(), 'Right on time. Here you go.', [[`+${g.pay} KDU`]], '#1877f2'); S.gig = null; gigT = 60 + Math.random() * 40; }
+    save(); updateHud(); nextJob(true); return;
+  }
+  const st = curStep(); if (!st) return;
+  if (st.who && !S.met.includes(st.who)) S.met.push(st.who);
+  if (st.k === 'start') { arriveCard('ipo', "IPO'S", 'They took everything. Get it back.', [['150 KDU TO BUY IT BACK']], CREWK.ipo.color); narrate('meet', { force: true, noCaption: true }); }
+  else if (st.k === 'get') { const cost = Math.min(Math.round(S.kdu), st.lb * 8); S.kdu -= cost; S.backBought += st.lb; { const sp = TRADE.SPOTS.find(x => x.who === st.who), id = (sp && sp.sells.find(isStolen)) || STOLEN[S.chapter % STOLEN.length]; S.trunk[id] = (S.trunk[id] || 0) + st.lb; } moodAdd(st.who, 1); arriveCard(st.who, stepPlace(st).name.toUpperCase(), pickL(GET_LINES), [[`+${st.lb} LB STOCK`], ...(cost ? [[`-${cost} KDU`, true]] : [])], CREWK[st.who].color); narrate('deal', { chance: .5, noCaption: true }); }
+  else if (st.k === 'home') { const n = S.backBought, pay = n * 10; S.recovered += n; S.backBought = 0; { let left = n; for (const k in S.trunk) if (isStolen(k) && left > 0) { const t = Math.min(left, S.trunk[k]); S.trunk[k] -= t; left -= t; if (!S.trunk[k]) delete S.trunk[k]; } } S.kdu += pay; arriveCard('ipo', "IPO'S", pickL(["That's ours. I can make a batch.", 'Every pound counts. Thank you.', 'Put it in the cooler, quick.']), [[`+${n} LB BACK`], [`+${pay} KDU`]], CREWK.ipo.color); }
+  else { const pay = st.jars * 12; S.kdu += pay; arriveCard(null, st.k === 'post' ? 'POST OFFICE' : 'FARMERS MARKET', st.k === 'post' ? 'Boxed up and shipped.' : 'Sold out by noon.', [[`${st.jars} JARS ${st.k === 'post' ? 'SHIPPED' : 'SOLD'}`], [`+${pay} KDU`]], st.k === 'post' ? '#3b82f6' : '#16a34a'); }
+  S.mstep = (S.mstep || 0) + 1;
+  if (S.mstep >= chapterSteps(S.chapter).length) { S.mstep = 0; setTimeout(finishChapter, 3800); }
+  save(); updateHud(); drawCrewWin(); nextJob(true);
+}
+function finishChapter() {
+  const done = CH(); S.clues.push(S.chapter); S.chapter++; S.free = null; S.recAt = S.recovered; S.dealsAt = S.deals; save();
+  missionDone('CHAPTER DONE', done.title, true);
+  if (S.chapter < STORY.length) { const ch = CH(); setTimeout(() => storyScene('ch-' + (S.chapter + 1)), 3000); punch('chapter-' + (S.chapter + 1), { title: ch.title, sub: 'NEW CREW ON THE MAP', color: '#fde68a', force: true }); refreshKnown(); nextJob(false); }
+  else { refreshKnown(); nextJob(true); setTimeout(() => storyScene('end'), 3000); }
+}
+// Eden Roc group deals: a post pops up with a place, a price and a timer. Take it and it becomes the goal until it's done or gone.
+let gigT = 45, gigOffer = null;
+const gigEl = (() => { const d = document.createElement('div'); d.id = 'gigToast'; d.hidden = true; d.innerHTML = '<div class="t">EDEN ROC GROUP</div><div class="g"></div><div class="w"></div><div class="b"><button data-g="take">TAKE IT</button><button data-g="no">NAH</button></div>'; return d; })();
+{ const st = document.createElement('style'); st.textContent = `#gigToast{position:absolute;left:10px;right:122px;top:var(--capTop,120px);z-index:8;background:#f0f4ff;color:#111827;border-left:6px solid #1877f2;border-radius:12px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
+#gigToast[hidden],body.fight #gigToast,body.cine #gigToast{display:none}#gigToast .t{font:900 9px system-ui;letter-spacing:.14em;color:#1877f2}#gigToast .g{font:900 15px system-ui;margin:1px 0}#gigToast .w{font:700 11px system-ui;color:#475569}
+#gigToast .b{display:flex;gap:6px;margin-top:6px}#gigToast button{flex:1;border:0;border-radius:8px;padding:9px 6px;font:900 13px system-ui;background:#1877f2;color:#fff}#gigToast button[data-g=no]{flex:.5;background:#cbd5e1;color:#1f2937}
+#feedBtn,#feedToast{display:none!important}`; document.head.appendChild(st); }
+$('wrap').appendChild(gigEl);
+['pointerdown', 'touchstart'].forEach(e => gigEl.addEventListener(e, ev => ev.stopPropagation(), { passive: true }));
+gigEl.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; e.stopPropagation();
+  if (b.dataset.g === 'take' && gigOffer) { S.gig = { ...gigOffer, on: true, stage: 'pick', until: S.time + gigOffer.time }; beep(880, .08, 'triangle', .05); nextJob(true); }
+  gigOffer = null; gigEl.hidden = true; if (!S.gig) gigT = 50 + Math.random() * 40; });
+function updateGigs(dt) {
+  if (S.mode !== 'drive') return;
+  if (gigOffer) { gigOffer.left -= dt; const w = gigEl.querySelector('.w'); w.textContent = `${gigOffer.qty} ${gigOffer.item} · ${spotName(gigOffer.a)} to ${spotName(gigOffer.b)} · ${Math.ceil(gigOffer.left)}s to decide`; if (gigOffer.left <= 0) { gigOffer = null; gigEl.hidden = true; gigT = 50 + Math.random() * 40; } return; }
+  if (S.gig || S.time < 30) return;
+  gigT -= dt; if (gigT > 0) return; gigT = 30;
+  const pool = TRADE.SPOTS.filter(s => s.sells.length && (!s.who || (s.who !== 'jessie' && known(s.who))));
+  const dd = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), named = s => s.kind !== 'neighbor';
+  let nearA = pool.filter(s => { const d = dd(s, T); return d > 60 && d < 700; }); if (!nearA.length) return;
+  if (nearA.some(named) && Math.random() < .6) nearA = nearA.filter(named);
+  const a = pickL(nearA); let farB = pool.filter(s => s !== a && dd(s, a) > 150 && dd(s, a) < 1400); if (!farB.length) return;
+  if (farB.some(named)) farB = farB.filter(named);
+  const b = pickL(farB), it = ITEM[a.sells[0]], qty = 2 + Math.floor(Math.random() * 4), dAB = Math.hypot(b.x - a.x, b.z - a.z), dYA = Math.hypot(a.x - T.x, a.z - T.z);
+  const pay = Math.round((35 + dAB * .05 + qty * 6) / 5) * 5, time = Math.round((dYA + dAB) * 1.5 / 14 + 45);
+  gigOffer = { a, b, item: (it ? it.name : 'boxes').toLowerCase(), qty, pay, time, left: 20 };
+  gigEl.querySelector('.g').textContent = `${spotName(b)} pays ${pay} KDU`; gigEl.hidden = false; beep(990, .07, 'sine', .05); setTimeout(() => beep(1320, .09, 'sine', .05), 90);
+}
 function storyEvent(k, a) {
-  if (k === 'meet' && a && a.who && known(a.who) && !S.met.includes(a.who)) { if (job && job.kind === 'meet' && job.crew === a.who) missionDone('MISSION DONE', `You met ${CREWK[a.who].name}. Next goal is up top.`); S.met.push(a.who); narrate('meet', { chance: 0.6 }); if (CH().crew.every(id => S.met.includes(id))) { S.dealsAt = S.deals; S.recAt = Math.min(S.recAt, S.recovered); } save(); nextJob(false); }
+  if (k === 'meet' && a && a.who && known(a.who) && !S.met.includes(a.who)) { S.met.push(a.who); narrate('meet', { chance: 0.6 }); if (CH().crew.every(id => S.met.includes(id))) { S.dealsAt = S.deals; S.recAt = Math.min(S.recAt, S.recovered); } save(); nextJob(false); }
   if (k === 'deal') {
     S.deals++; react('deal', 0.5); narrate('deal', { chance: 0.4 }); if (a && a.who) moodAdd(a.who, 1); nextJob(false);
   }
-  if (k === 'buyback') { S.backBought++; save(); if (S.backBought === 1) missionDone('GOT SOME BACK', 'Now bring it home to Ipo before the jackers find you.'); if (S.backBought === 1) ipo('Dat one stay ours. Bring um home to Ipo before somebody jack you fo um.'); nextJob(false); }
+  if (k === 'buyback') { S.backBought++; save(); nextJob(false); }
   if (k === 'home') {
     // stock only counts when you bought it back out there, not fruit off your own farm
     const n = Math.min(a.n || 1, S.backBought); if (!n) return;
     S.backBought -= n; S.recovered += n; S.walletPulse = .4; save();
-    { const ch = CH(), left = S.chapter < STORY.length ? Math.max(0, ch.back - (S.recovered - S.recAt)) : 0; missionDone(left ? 'DROPPED OFF' : 'CHAPTER DONE', left ? `${n} lb back to Ipo. ${left} lb still out there.` : `${ch.title} is done. The next crew is on the map.`, !left); }
-    talk('ipo', pickL(['You got it back! Okay, I can make a batch.', 'That\'s ours. I\'d know that aloe anywhere.', 'Every pound counts. Thank you.', 'Put it in the cooler, quick.']));
-    if (S.chapter < STORY.length && CH().crew.every(id => S.met.includes(id)) && S.recovered - S.recAt >= CH().back) {
-      const done = CH(); S.clues.push(S.chapter); S.chapter++; S.free = null; S.recAt = S.recovered; S.dealsAt = S.deals; chime(true); save();
-      setTimeout(() => dm('A clue. ' + done.clue), 9000);
-      if (S.chapter < STORY.length) { const ch = CH(); dm(ch.intro); setTimeout(() => storyScene('ch-' + (S.chapter + 1)), 6500); punch('chapter-' + (S.chapter + 1), { title: ch.title, sub: 'NEW CREW ON THE MAP', color: '#fde68a', force: true }); setTimeout(() => dm(pickL(DM.chapter)), 6000); refreshKnown(); nextJob(false); showArrival(ch.title, 'New crew on the map: ' + ch.crew.map(id => CREWK[id].name).join(', '), '#fde68a', 5); }
-      else { refreshKnown(); nextJob(true); setTimeout(() => storyScene('end'), 6500); }
-    } else nextJob(false);
+    nextJob(false);
   }
 }
 // what happens when the jackers take the trunk: the stolen stock you bought back goes with it
@@ -1376,7 +1463,7 @@ function storyScene(id, a = {}, then = null) {
   if (S.mode !== 'drive' && S.mode !== 'film') { setTimeout(() => storyScene(id, a, then), 1500); return; } // wait out a fight or a cutaway
   if (S.mode === 'film') { setTimeout(() => storyScene(id, a, then), 1500); return; }
   if (id.startsWith('ch-') || id === 'end') { if (S.seen.includes(id)) { then && then(); return; } S.seen.push(id); save(); narrate(id, { force: true }); } else narrate('choice', { chance: 0.5 });
-  const txt = typeof sc.text === 'function' ? sc.text(S.path, a) : sc.text;
+  const txt = (typeof sc.text === 'function' ? sc.text(S.path, a) : sc.text).split(/(?<=[.!?])\s/)[0];
   cyDone = { id, a, then, sc }; S.mode = 'choice'; T.v = 0; releaseAll();
   cyEl.innerHTML = `<div class="pg"><div class="dm">🎲 THE DM</div>${sc.title ? `<div class="t">${sc.title}</div>` : ''}<p>${txt}</p>${sc.choices.map((c, k) => `<button data-k="${k}"><b>${'ABC'[k]}</b>${c.label}</button>`).join('')}</div>`;
   cyEl.hidden = false; beep(520, .08, 'triangle', .04);
@@ -1956,7 +2043,7 @@ function damage(dt) {
 
 // ---- main loop ----
 let T = new W.Truck(W.START.x, W.START.z, W.START.h);
-const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2, dm: t => dm(t), price: id => price(id), standing: id => standing(id), moodAdd: (id, n) => moodAdd(id, n), challengeFight: (s, after) => startFight({ who: s.who, spot: s, after }), fightOK: () => fightsAllowed() });
+const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2, dm: t => dm(t), price: id => price(id), standing: id => standing(id), moodAdd: (id, n) => moodAdd(id, n), challengeFight: (s, after) => startFight({ who: s.who, spot: s, after }), fightOK: () => fightsAllowed(), noPosts: true });
 // ---- the crew out driving Eden Roc: their trucks on the real roads, as real photos turned to the side you see them from ----
 const CAR_VIEWS = {
   rear: { file: 'art/photo/truck-rear.webp', w: 2.3, h: 2.3 * 422 / 768 * 1.35 },
@@ -2303,12 +2390,12 @@ setTimeout(() => { FX.loadModel('jessie'); FX.loadDolls(); }, 6000);
 // Dec 31 phone test: the first version was far too quick, so swings wind up and recover slower, people walk slower and each hit takes less
 // Jan 1 phone test: still too fast, so another third slower all round
 const MOVES = {
-  light: { su: .27, ac: .19, rc: .43, kb: 1.15, stop: .095, stun: .62, shake: 7, buzz: 25, chip: .5, wind: 'windL', hit: 'swingL' },
-  heavy: { su: .62, ac: .24, rc: .76, kb: 2, stop: .15, stun: .9, shake: 12, buzz: 45, chip: 1, wind: 'windH', hit: 'smashH', heavy: true },
-  air: { su: .16, ac: .4, rc: .19, kb: 1.8, stop: .13, stun: .75, shake: 10, buzz: 38, chip: 1, wind: 'windH', hit: 'smashH' },
+  light: { su: .38, ac: .26, rc: .6, kb: 1.15, stop: .095, stun: .62, shake: 7, buzz: 25, chip: .5, wind: 'windL', hit: 'swingL' },
+  heavy: { su: .87, ac: .33, rc: 1.06, kb: 2, stop: .15, stun: .9, shake: 12, buzz: 45, chip: 1, wind: 'windH', hit: 'smashH', heavy: true },
+  air: { su: .22, ac: .5, rc: .27, kb: 1.8, stop: .13, stun: .75, shake: 10, buzz: 38, chip: 1, wind: 'windH', hit: 'smashH' },
   power: { su: .74, ac: .32, rc: .94, kb: 3.4, stop: .24, stun: 1.1, shake: 22, buzz: 90, chip: 2, wind: 'windH', hit: 'smashH', down: true, power: true },
   // whatever you grabbed off the ground: slow, huge, knocks them flat
-  item: { su: .62, ac: .26, rc: .8, kb: 3, stop: .22, stun: 1, shake: 20, buzz: 80, chip: 1.5, wind: 'windH', hit: 'smashH', heavy: true, down: true },
+  item: { su: .85, ac: .34, rc: 1.1, kb: 3, stop: .22, stun: 1, shake: 20, buzz: 80, chip: 1.5, wind: 'windH', hit: 'smashH', heavy: true, down: true },
 };
 const DMG_SCALE = .28;
 // things lying around the yard to pick up and smash people with. dmg before DMG_SCALE; uses = hits before it breaks
@@ -2579,10 +2666,8 @@ function startFight(o) {
     lvl: o.ghost ? .48 : !o.who ? .36 : .55 };
   // the narrator explains it once in full, then keeps it short
   const first = !S.seen.includes('gauntlet'); if (first) { S.seen.push('gauntlet'); save(); F.stT = 5.4; }
-  let narr = first ? `It's a gauntlet, ${mine.length} on ${theirs.length}, one at a time. Win and your fighter keeps whatever health they have left for the next guy. Go down and your next one steps in fresh.`
-    : `${mine.length} on ${theirs.length}. One at a time, winner stays in. Last crew standing takes it.`;
-  const told = narrate('fight', { force: true, now: true, noCaption: true }); if (told) narr = told + ' ' + narr;
-  setCap(narr);
+  narrate('fight', { force: true, now: true, noCaption: true });
+  setCap(`${mine.length} on ${theirs.length}. One at a time.`);
   // everybody comes out into the yard: both crews line up at their end, the first two walk out
   [...mine.map(m => [m, 0]), ...theirs.map(m => [m, 1])].forEach(([m, side]) => F.view.set(m, makeView(m, side)));
   Promise.all([...F.view.values()].map(v => v.ready)).then(() => { if (F) F.ready = true; }).catch(() => { if (F) F.ready = true; });
@@ -2612,7 +2697,7 @@ function knockOut(side) {
   const other = (side ? F.mine[F.a] : F.theirs[F.b]), nextT = alive(team)[0], left = Math.round(other.hp / other.max * 100);
   // the storyteller only calls for the next one when there is a next one
   const told = nextT ? narrate(side ? 'kowin' : 'kolose', { force: true, now: true, noCaption: true }) : null;
-  setCap((told ? told + ' ' : '') + (nextT ? `${f.name} is out. ${other.name} stays in with ${left}% left, and ${nextT.name} steps in fresh.` : `${f.name} is out, and that's the last of them.`));
+  setCap(nextT ? `${nextT.name} steps in.` : '');
   if (side) ipo(pickL([`${f.name} stay sleeping. Next!`, `Down goes ${f.name}!`, `${f.name} is done.`]));
 }
 function sayPair() { const pick = f => pickL(FIGHT_TALK[f.id] || FIGHT_TALK.goon); return [pick(F.mine[F.a]), pick(F.theirs[F.b])]; }
@@ -2671,7 +2756,7 @@ function aiInput(p, o, h) {
   if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .9; } }
   if (!threat) A.saw = false;
   if (A.t <= 0) {
-    A.t = rnd(.95, 1.75) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
+    A.t = rnd(1.35, 2.4) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
     if (d > reach + .9) { A.x = p.face; if (p.m.meter >= 100 && r < .25 + lvl * .3) inp.atk = 'power'; else if (r < .05) inp.jump = true; }
     else if (d > reach - .05) { if (r < .5) A.x = p.face; else if (r < .5 + lvl * .3) { A.x = 0; inp.atk = 'heavy'; } else if (r < .9) A.x = 0; else { inp.jump = true; A.x = p.face; } }
     else { A.x = 0; if (r < .3 + lvl * .2) inp.atk = 'light'; else if (r < .48 + lvl * .12) inp.atk = 'heavy'; else if (r < .74) A.x = -p.face; else if (p.m.meter >= 100 && r > .9) inp.atk = 'power'; }
@@ -2755,7 +2840,7 @@ function fbody(p, o, inp, h) {
       if (inp.atk && p.item) inp.atk = 'item';
       if (inp.atk && inp.atk !== 'item' || inp.atk === 'item' && p.item) { if (canAtk(p, inp.atk)) { startAtk(p, inp.atk); inp.used = true; break; } }
       if (inp.jump) { p.st = 'jump'; p.t = 0; p.vy = 5.6; p.vx = inp.x * 2.4; p.airAtk = false; inp.usedJump = true; break; }
-      p.vx = inp.x * (p.back ? .85 : 1.15); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
+      p.vx = inp.x * (p.back ? .65 : .9); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
     }
     case 'pick': p.vx = 0;
       if (p.t > .28 && p.grab) { const it = p.grab; p.grab = null; if (!it.held && F.items.includes(it) && Math.abs(it.x - p.x) < 1.1) { it.held = p; p.item = it; p.body && p.body.tiltG.add(it.mesh); beep(330, .06, 'triangle', .05); } }
@@ -2843,14 +2928,14 @@ function fightOver(won) {
   if (won) {
     const pay = Math.round((20 + Math.random() * 35) * F.theirs.length); S.kdu += pay; S.walletPulse = .5;
     F.end = { won, t: 0, title: 'YOUR CREW WINS', sub: `${nm.toUpperCase()}'S CREW LEFT ${pay} KDU IN THE DIRT` };
-    setCap(narrate('win', { force: true, now: true, noCaption: true }));
+    narrate('win', { force: true, now: true, noCaption: true });
     ipo(F.ghost ? `Ho! You guys ran off da ${nm}. +${pay} KDU.` : `${nm} an dem stay lying in da road. +${pay} KDU.`); chime(true); setTimeout(() => react('win'), 3500);
   } else {
     // lose and you lose it all: the Kudoken on you and the trunk. Maybe the truck too. The stash at FlashTown stays safe.
     const lostK = Math.round(S.kdu), items = trunkCount(S.trunk || {}); S.kdu = 0; S.trunk = {}; lostTrunk();
     const truck = Math.random() < 0.35;
     F.end = { won, t: 0, truck, title: truck ? 'THEY TOOK YOUR TRUCK' : 'YOU LOST IT ALL', sub: `-${lostK} KDU${items ? ' · TRUNK EMPTY' : ''}` };
-    setCap(narrate('lose', { force: true, now: true, noCaption: true }));
+    narrate('lose', { force: true, now: true, noCaption: true });
     ipo(truck ? `${nm} wen take everyting an da truck. Somebody wen drop you back at FlashTown. Your stash stay safe.` : `${nm} wen take all your stuff. Stash your Kudoken at FlashTown next time, brah.`);
     chime(false); buzz(420, 4, [200, 60, 200]); setTimeout(() => react('lose'), 3500);
   }
@@ -3133,15 +3218,7 @@ const ARROW = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 1.3), m); shaft.position.z = -0.35;
   const head = new THREE.Mesh(new THREE.ConeGeometry(0.75, 1.1, 4), m); head.rotation.x = Math.PI / 2; head.rotation.y = Math.PI / 4; head.position.z = 0.75; head.scale.set(1, 1, 0.35);
   ARROW.add(shaft, head); ARROW.renderOrder = 6; scene.add(ARROW); }
-function arrowTarget() {
-  const t = TRADE.target(); if (t) return t;
-  if (job && (job.kind === 'meet' || job.kind === 'home')) return { x: job.x, z: job.z };
-  if (job && job.kind === 'back') { // the nearest place sitting on stolen stock
-    let best = null, bd = 1e9; for (const s of TRADE.SPOTS) { if (growsOwn(s) || (s.who && !known(s.who))) continue; if (!s.sells.some(i => isStolen(i) && s.stock[i] > 0)) continue; const d = Math.hypot(s.x - T.x, s.z - T.z); if (d < bd) { bd = d; best = s; } }
-    return best ? { x: best.x, z: best.z } : null;
-  }
-  return null;
-}
+function arrowTarget() { return job && job.x != null ? { x: job.x, z: job.z } : null; }
 function updateArrow(now) {
   const t = arrowTarget();
   ARROW.visible = !!t && S.mode === 'drive' && S.cam !== 'hood' && !S.cine;
@@ -3255,6 +3332,7 @@ function tick(now) {
     updateChase(dtS);
     updateGhosts(dtS);
     updateNews(dt);
+    checkArrive(dtS); updateGigs(dtS);
     payCrew(dt);
     updateCarTalk(dt);
     if (T.v > 38 && Math.random() < dt * 0.04) react('fast', 0.6);
@@ -3320,4 +3398,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { narrate, HOP: () => HOP, sendCar, fightNearest, fightView: () => FV, special: side => F && startSpecial(F.p[side]), mission: () => mission(), drawBig: () => drawBig(), cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { gigOffer: () => gigOffer, gigNow: () => { gigT = 0; }, narrate, HOP: () => HOP, sendCar, fightNearest, fightView: () => FV, special: side => F && startSpecial(F.p[side]), mission: () => mission(), drawBig: () => drawBig(), cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };

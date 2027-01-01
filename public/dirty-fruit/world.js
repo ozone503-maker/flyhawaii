@@ -465,7 +465,7 @@ export function* buildWindow(cx, cz, quality = 1) {
   const inGap = (x, z, r) => drivewayDist(x, z) < r;
   roads.forEach((r, ri) => {
     let acc = 0, idx = 0;
-    const hw = r.w / 2, big = r.type === 'P' || r.type === 'T', SH = shoulderW(r);
+    const hw = r.w / 2 + 1.0, big = r.type === 'P' || r.type === 'T', SH = shoulderW(r) + 0.8; // Jan 1: the jungle starts a clear step further back from the pavement
     for (let k = 0; k < r.pts.length - 1; k++) {
       const a = r.pts[k], b = r.pts[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z), tx = (b.x - a.x) / L, tz = (b.z - a.z) / L;
       for (let d = acc; d < L; d += fstep, idx++) {

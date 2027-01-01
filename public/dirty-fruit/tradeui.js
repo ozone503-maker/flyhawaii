@@ -245,7 +245,7 @@ export function initTrade(ctx) {
 
   function update(dt, frame) {
     TR.tick(SPOTS, dt, t());
-    if (S.mode === 'drive') { nextPost -= dt; if (nextPost <= 0) { nextPost = 55 + rnd() * 50; addPost(); } }
+    if (S.mode === 'drive' && !ctx.noPosts) { nextPost -= dt; if (nextPost <= 0) { nextPost = 55 + rnd() * 50; addPost(); } }
     stepRacers(dt);
     if (toastT > 0) { toastT -= dt; if (toastT <= 0) toast.className = 'off'; }
     if (target && near && near.id === target.id && Math.abs(getT().v) < 2.5) target = null;
@@ -254,7 +254,7 @@ export function initTrade(ctx) {
     const T = getT(); let best = null, bd = 16;
     for (const s of SPOTS) { if (!known(s)) continue; if (Math.abs(s.x - T.x) > bd || Math.abs(s.z - T.z) > bd) continue; const d = Math.hypot(s.x - T.x, s.z - T.z); if (d < bd) { bd = d; best = s; } }
     const slow = Math.abs(T.v) < 2.5;
-    if (best !== near) { near = best; if (near && !open) ipo(near.kind === 'crew' ? `${near.name}'s driveway. ${near.op}. Stop an deal.` : `${near.name}. Stop an see wat dey get.`); }
+    if (best !== near) { near = best; if (near && !open && !ctx.noPosts) ipo(near.kind === 'crew' ? `${near.name}'s driveway. ${near.op}. Stop an deal.` : `${near.name}. Stop an see wat dey get.`); }
     deal.hidden = !(near && slow) || !!open;
     if (near) deal.textContent = 'DEAL: ' + near.name.toUpperCase().replace("'S PLACE", '');
     if (open && open !== 'trunk' && (!near || near.id !== open)) close();
