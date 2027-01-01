@@ -2114,10 +2114,12 @@ const WEAPON_OF = { jessie: 'machete', '4waze': 'machete', dirtyblakk: 'machete'
 const GOON_TOOLS = ['machete', 'stick', 'shovel', 'rake', 'oobar', 'rock'];
 let goonSeed = 0;
 function fighterOf(id, extra = {}) { const c = CREWK[id]; return { id, name: c.name, color: c.color, img: crewImg[id], weapon: WEAPON_OF[id] || 'stick', hp: 100, max: 100, meter: 0, ...extra }; }
-// goons: a dark, team-colored body from the 3D cast, each one a different build and a different tool
-function goon(color, n, label) {
-  const k = goonSeed + n * 3, bodies = FX.MODELS.filter(m => m !== 'ipo' && m !== 'jessie');
-  return { id: null, name: label || 'GOON ' + n, color, shade: color, model: bodies[k % bodies.length], size: 0.95 + (k % 4) * 0.035, weapon: GOON_TOOLS[(goonSeed + n) % GOON_TOOLS.length], hp: 100, max: 100, meter: 0 };
+// the rest of a crew: real Eden Roc characters (3D model or jungle cut-out), never one already in the yard
+// (Jan 1 phone test: the old stand-ins were 3D bodies painted dark in the crew color and read as shadows)
+const FIGHT_LOOKS = ['gavin', 'jay', '4waze', 'rich', 'vidu', 'maxwell', 'buffbro', 'dia', 'dirtyblakk', 'erv', 'jeff', 'mantis', 'monkey', 'nonna', 'pilot', 'ryan', 'shockbot', 'tank', 'ipo'];
+function goon(used) {
+  const pool = FIGHT_LOOKS.filter(id => CREWK[id] && !used.has(id)), id = pool.length ? pool[Math.floor(Math.random() * pool.length)] : FIGHT_LOOKS[goonSeed++ % FIGHT_LOOKS.length];
+  used.add(id); return fighterOf(id);
 }
 
 // ---- the fight view: a 3D yard behind, the scoreboard and controls in front, turned sideways on an upright phone ----
@@ -2154,16 +2156,53 @@ setTimeout(() => { FX.loadModel('jessie'); FX.loadDolls(); }, 6000);
 
 // ---- the moves. Times stretch or shrink with the tool: an o'o bar is slow and heavy, a stick is quick ----
 // Dec 31 phone test: the first version was far too quick, so swings wind up and recover slower, people walk slower and each hit takes less
+// Jan 1 phone test: still too fast, so another third slower all round
 const MOVES = {
-  light: { su: .2, ac: .14, rc: .32, kb: 1.3, stop: .085, stun: .5, shake: 7, buzz: 25, chip: .5, wind: 'windL', hit: 'swingL' },
-  heavy: { su: .46, ac: .18, rc: .56, kb: 2.3, stop: .14, stun: .72, shake: 12, buzz: 45, chip: 1, wind: 'windH', hit: 'smashH', heavy: true },
-  air: { su: .12, ac: .3, rc: .14, kb: 2, stop: .12, stun: .6, shake: 10, buzz: 38, chip: 1, wind: 'windH', hit: 'smashH' },
-  power: { su: .55, ac: .24, rc: .7, kb: 3.8, stop: .22, stun: .9, shake: 22, buzz: 90, chip: 2, wind: 'windH', hit: 'smashH', down: true, power: true },
+  light: { su: .27, ac: .19, rc: .43, kb: 1.15, stop: .095, stun: .62, shake: 7, buzz: 25, chip: .5, wind: 'windL', hit: 'swingL' },
+  heavy: { su: .62, ac: .24, rc: .76, kb: 2, stop: .15, stun: .9, shake: 12, buzz: 45, chip: 1, wind: 'windH', hit: 'smashH', heavy: true },
+  air: { su: .16, ac: .4, rc: .19, kb: 1.8, stop: .13, stun: .75, shake: 10, buzz: 38, chip: 1, wind: 'windH', hit: 'smashH' },
+  power: { su: .74, ac: .32, rc: .94, kb: 3.4, stop: .24, stun: 1.1, shake: 22, buzz: 90, chip: 2, wind: 'windH', hit: 'smashH', down: true, power: true },
+  // whatever you grabbed off the ground: slow, huge, knocks them flat
+  item: { su: .62, ac: .26, rc: .8, kb: 3, stop: .22, stun: 1, shake: 20, buzz: 80, chip: 1.5, wind: 'windH', hit: 'smashH', heavy: true, down: true },
 };
-const DMG_SCALE = .34;
+const DMG_SCALE = .28;
+// things lying around the yard to pick up and smash people with. dmg before DMG_SCALE; uses = hits before it breaks
+const ITEMS = {
+  coconut: { name: 'COCONUT', dmg: 30, reach: 1.05, uses: 1, gy: .05 },
+  block: { name: 'CINDER BLOCK', dmg: 44, reach: .95, uses: 1, gy: .03 },
+  bamboo: { name: 'BAMBOO POLE', dmg: 24, reach: 1.75, uses: 2, gy: .035 },
+  crate: { name: 'FRUIT CRATE', dmg: 34, reach: 1.05, uses: 1, gy: 0 },
+};
+function makeItem(kind) {
+  const T = FX.THREE, g = new T.Group(), M = (c, r = .9) => new T.MeshStandardMaterial({ color: c, roughness: r, metalness: 0 });
+  const add = (geo, m, x, y, z) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  if (kind === 'coconut') { const c = add(new T.SphereGeometry(.13, 14, 10), M('#6b4423', 1), 0, .1, 0); c.scale.set(1, 1.12, 1); }
+  else if (kind === 'block') { const m = M('#8d8b86', 1); add(new T.BoxGeometry(.19, .39, .19), m, 0, .17, 0); add(new T.BoxGeometry(.2, .12, .12), M('#3f3e3b'), 0, .08, 0); add(new T.BoxGeometry(.2, .12, .12), M('#3f3e3b'), 0, .26, 0); }
+  else if (kind === 'bamboo') { add(new T.CylinderGeometry(.03, .034, 1.55, 8), M('#a3b84c', .7), 0, .5, 0); for (let i = 0; i < 5; i++) add(new T.CylinderGeometry(.037, .037, .025, 8), M('#6b7a2a'), 0, -.2 + i * .34, 0); }
+  else { const w = M('#b07a45'); for (let i = 0; i < 3; i++) add(new T.BoxGeometry(.3, .07, .26), w, 0, .04 + i * .1, 0); add(new T.BoxGeometry(.04, .28, .27), M('#7c5230'), .14, .14, 0); add(new T.BoxGeometry(.04, .28, .27), M('#7c5230'), -.14, .14, 0);
+    for (let i = 0; i < 3; i++) add(new T.SphereGeometry(.05, 8, 6), M(['#f59e0b', '#facc15', '#f472b6'][i], .6), -.08 + i * .08, .3, 0); }
+  return g;
+}
+const ITEM_KINDS = Object.keys(ITEMS);
+function dropItemOnGround(it, x) {
+  it.held = null; it.x = clamp(x, -WALL + .3, WALL - .3); FV.A.scene.add(it.mesh);
+  it.mesh.quaternion.identity(); it.mesh.rotation.set(0, it.kind === 'bamboo' ? 0 : Math.random() * 6.28, it.kind === 'bamboo' ? Math.PI / 2 : 0); it.mesh.position.set(it.x, ITEMS[it.kind].gy, it.z);
+}
+function spawnItem() {
+  const taken = F.items.filter(i => !i.held).map(i => i.x); let x = 0;
+  for (let k = 0; k < 12; k++) { x = rnd(-3.6, 3.6); if (taken.every(t => Math.abs(t - x) > 1.1) && F.p.every(p => Math.abs(p.x - x) > .8)) break; }
+  const kind = ITEM_KINDS[Math.floor(Math.random() * ITEM_KINDS.length)], it = { kind, x, z: .32, held: null, uses: ITEMS[kind].uses, mesh: makeItem(kind) };
+  F.items.push(it); dropItemOnGround(it, x); return it;
+}
+const itemNear = p => F.items.find(i => !i.held && Math.abs(i.x - p.x) < .85);
+function dropHeld(p) { if (p.item) { const it = p.item; p.item = null; dropItemOnGround(it, p.x - p.face * .4); } }
+function breakItem(p) {
+  const it = p.item; p.item = null; F.items = F.items.filter(i => i !== it); it.mesh.parent && it.mesh.parent.remove(it.mesh);
+  F.fx.push({ k: 'dust', x: p.x + p.face * .9, y: .9, t: 0 }); beep(180, .12, 'sawtooth', .07); beep(95, .2, 'square', .06);
+}
 const GRAV = 15, WALL = 4.4;
-function moveDmg(p, name) { const w = FX.WEAPONS[p.m.weapon]; return DMG_SCALE * (name === 'light' ? w.light : name === 'power' ? w.heavy * 1.6 : w.heavy * (name === 'air' ? .85 : 1)); }
-function moveReach(p, name) { const w = FX.WEAPONS[p.m.weapon]; return w.reach + (name === 'heavy' ? .12 : name === 'power' ? .35 : 0); }
+function moveDmg(p, name) { if (name === 'item') return DMG_SCALE * ITEMS[p.atk.kind].dmg; const w = FX.WEAPONS[p.m.weapon]; return DMG_SCALE * (name === 'light' ? w.light : name === 'power' ? w.heavy * 1.6 : w.heavy * (name === 'air' ? .85 : 1)); }
+function moveReach(p, name) { if (name === 'item') return ITEMS[(p.atk && p.atk.kind) || (p.item && p.item.kind) || 'coconut'].reach; const w = FX.WEAPONS[p.m.weapon]; return w.reach + (name === 'heavy' ? .12 : name === 'power' ? .35 : 0); }
 
 // ---- everyone in the yard ----
 function makeView(m, side) {
@@ -2202,19 +2241,20 @@ function startFight(o) {
   if (S.mode !== 'drive' || F) return;
   goonSeed = Math.floor(Math.random() * 40);
   const mine = ['jessie', ...S.riders.filter(id => CREWK[id])].map(id => fighterOf(id));
+  const used = new Set(mine.map(m => m.id));
   let theirs, name, color;
   if (o.ghost) {
     name = o.ghost.name; color = o.ghost.color;
-    theirs = [1, 2, 3].map(n => goon(color, n, o.ghost.name.split(' ')[0].toUpperCase() + ' JACKER ' + n));
+    theirs = [1, 2, 3].map(() => goon(used));
   } else if (!o.who || !CREWK[o.who]) {
     // a neighbor sitting on your stock: whoever they have around the yard
     name = o.spot ? o.spot.name.replace("'s place", '') : 'Somebody'; color = '#a8a29e';
-    theirs = Array.from({ length: 1 + Math.floor(Math.random() * 3) }, (_, i) => goon(color, i + 1, i ? name.toUpperCase() + "'S COUSIN " + i : name.toUpperCase()));
+    theirs = Array.from({ length: 1 + Math.floor(Math.random() * 3) }, () => goon(used));
   } else {
     const c = CREWK[o.who]; name = c.name; color = c.color;
     // they bring whoever's riding with them: up to their truck's seats, three at most
     const seats = Math.min(3, (() => { try { return seatsFor(o.who); } catch (e) { return 2; } })()), n = Math.floor(Math.random() * (seats + 1));
-    theirs = [fighterOf(o.who), ...Array.from({ length: n }, (_, i) => goon(c.color, i + 1))];
+    used.add(o.who); theirs = [fighterOf(o.who), ...Array.from({ length: n }, () => goon(used))];
   }
   // the DM rolls initiative: whoever wins the roll starts with some power built up
   const rMe = 1 + Math.floor(Math.random() * 20), rThem = 1 + Math.floor(Math.random() * 20), meFirst = rMe + mine.length >= rThem + theirs.length;
@@ -2222,7 +2262,7 @@ function startFight(o) {
   (meFirst ? mine : theirs)[0].meter = 40;
   fvEnsure();
   F = { meFirst, mine, theirs, a: 0, b: 0, round: 1, name, color, who: o.who || null, ghost: o.ghost || null, car: o.car || null, after: o.after || null,
-    t: 0, st: 'intro', stT: 2.4, end: null, ready: false, view: new Map(), p: [], balls: [], rocks: [], fx: [], ban: null, cap: null, winner: null,
+    t: 0, st: 'intro', stT: 2.4, end: null, ready: false, view: new Map(), p: [], balls: [], rocks: [], items: [], fx: [], ban: null, cap: null, winner: null,
     keys: {}, stick: { id: null, x: 0 }, btn: new Map(), buf: null, jumpAt: -9, stop: 0, slow: 0, shake: 0, acc: 0, cheer: [0, 0], koFlash: 0, camX: 0,
     lvl: o.ghost ? .48 : !o.who ? .36 : .55 };
   // the narrator explains it once in full, then keeps it short
@@ -2236,6 +2276,7 @@ function startFight(o) {
   Promise.all([...F.view.values()].map(v => v.ready)).then(() => { if (F) F.ready = true; }).catch(() => { if (F) F.ready = true; });
   sideSpots(); for (const v of F.view.values()) { v.x = v.gx; v.z = v.gz; }
   enterBout(); for (const v of F.p) { v.x = v.side ? 3.2 : -3.2; v.z = -.8; }
+  for (let i = 0; i < 3; i++) spawnItem();
   F.say = sayPair();
   FV.A.setStage('art/fight/stages/' + stageFor(o) + '.webp');
   if (S.cine) S.cine = null;
@@ -2271,11 +2312,13 @@ function nextBout() {
   if (b.hp <= 0) { F.view.get(b).st = 'out'; F.b = F.theirs.indexOf(alive(F.theirs)[0]); }
   F.round++; F.st = 'intro'; F.stT = 2;
   F.balls = []; enterBout();
+  for (const v of F.view.values()) if (v !== F.p[0] && v !== F.p[1]) dropHeld(v);
+  if (F.items.filter(i => !i.held).length < 2) spawnItem();
   F.say = sayPair();
 }
 
 // ---- input: a thumb stick anywhere on the left half, three buttons on the right ----
-const BTNS = [{ id: 'light', label: 'SWING', dx: 250, y: 455, r: 56 }, { id: 'heavy', label: 'SMASH', dx: 112, y: 418, r: 62 }, { id: 'power', label: 'POWER', dx: 160, y: 285, r: 47 }];
+const BTNS = [{ id: 'light', label: 'SWING', dx: 250, y: 455, r: 56 }, { id: 'heavy', label: 'SMASH', dx: 112, y: 418, r: 62 }, { id: 'power', label: 'POWER', dx: 160, y: 285, r: 47 }, { id: 'item', label: 'PICK UP', dx: 305, y: 322, r: 46 }];
 function press(id) { if (!F) return; F.buf = { atk: id, at: F.t }; F.btn.set(id, .16); }
 function fcDown(e) {
   e.preventDefault(); audioStart();
@@ -2301,6 +2344,7 @@ function fightKey(k, down) {
   if (!down) return;
   if (F.end) { if (F.end.t > 1.2) endFight(); return; }
   if (k === 'arrowup' || k === 'w' || k === ' ') F.jumpAt = F.t;
+  if (k === 'e' || k === 'v') press('item');
   if (k === 'j' || k === 'z') press('light'); if (k === 'k' || k === 'x') press('heavy'); if (k === 'l' || k === 'c') press('power');
 }
 function playerInput(p) {
@@ -2312,14 +2356,15 @@ function aiInput(p, o, h) {
   const A = p.ai || (p.ai = { t: 0, x: 0, saw: false }), d = Math.abs(o.x - p.x), lvl = F.lvl;
   A.t -= h; const inp = { x: A.x, jump: false, atk: null };
   const threat = (o.st === 'atk' && d < moveReach(o, o.atk.name) + .5) || F.balls.some(b => b.side !== p.side && Math.abs(b.x - p.x) < 2.2);
-  if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .7; } }
+  if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .9; } }
   if (!threat) A.saw = false;
   if (A.t <= 0) {
-    A.t = rnd(.7, 1.3) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
+    A.t = rnd(.95, 1.75) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
     if (d > reach + .9) { A.x = p.face; if (p.m.meter >= 100 && r < .25 + lvl * .3) inp.atk = 'power'; else if (r < .05) inp.jump = true; }
     else if (d > reach - .05) { if (r < .5) A.x = p.face; else if (r < .5 + lvl * .3) { A.x = 0; inp.atk = 'heavy'; } else if (r < .9) A.x = 0; else { inp.jump = true; A.x = p.face; } }
     else { A.x = 0; if (r < .3 + lvl * .2) inp.atk = 'light'; else if (r < .48 + lvl * .12) inp.atk = 'heavy'; else if (r < .74) A.x = -p.face; else if (p.m.meter >= 100 && r > .9) inp.atk = 'power'; }
   }
+  if (A.t > 0 && !p.item && ['idle', 'walk'].includes(p.st) && itemNear(p) && Math.random() < lvl * .012) inp.atk = 'item';
   if (p.st === 'atk' && p.atk.hit && p.atk.fu === undefined) p.atk.fu = Math.random() < lvl * .45;
   if (p.st === 'atk' && p.atk.fu) inp.atk = p.atk.name === 'light' && p.chain < 2 ? 'light' : 'heavy';
   if (p.st === 'jump' && d < 1.8 && Math.random() < lvl * .12) inp.atk = 'heavy';
@@ -2330,11 +2375,12 @@ function aiInput(p, o, h) {
 function canAtk(p, n) { return n !== 'power' || p.m.meter >= 100; }
 function chainOK(prev, next, p) { return (prev === 'light' && (next === 'heavy' || (next === 'light' && p.chain < 2))) || ((prev === 'light' || prev === 'heavy') && next === 'power' && p.m.meter >= 100); }
 function startAtk(p, n) {
-  p.st = 'atk'; p.t = 0; p.atk = { name: n, hit: false, fired: false };
+  p.st = 'atk'; p.t = 0; p.atk = { name: n, hit: false, fired: false, kind: n === 'item' && p.item ? p.item.kind : null };
   p.chain = n === 'light' ? p.chain + 1 : 0;
   if (n === 'power') { p.m.meter = 0; if (!FX.WEAPONS[p.m.weapon].throws) { p.vy = 3.2; p.vx = p.face * 2.6; } beep(520, .25, 'sawtooth', .06); }
-  else beep(n === 'light' ? 420 : 300, .04, 'triangle', .025);
+  else beep(n === 'light' ? 420 : n === 'item' ? 220 : 300, .04, 'triangle', .025);
 }
+const wspeed = (p, n) => n === 'item' ? 1 : FX.WEAPONS[p.m.weapon].speed;
 function tryHit(p, o, mv, n) {
   if (['ko', 'down', 'rise', 'side', 'out'].includes(o.st)) return;
   const dx = (o.x - p.x) * p.face, reach = moveReach(p, n); if (dx < -.15 || dx > reach) return;
@@ -2343,6 +2389,7 @@ function tryHit(p, o, mv, n) {
 }
 function landHit(p, o, mv, n, hx, hy, dir) {
   const blocked = o.y <= 0 && o.back && ['idle', 'walk', 'block'].includes(o.st);
+  if (n === 'item' && p.item) { if (--p.item.uses <= 0) breakItem(p); }
   p.m.meter = Math.min(100, p.m.meter + (blocked ? 3 : 6)); o.m.meter = Math.min(100, o.m.meter + (blocked ? 3 : 4));
   const pow = p.side ? .8 + F.lvl * .32 : 1;
   if (blocked) {
@@ -2358,7 +2405,7 @@ function landHit(p, o, mv, n, hx, hy, dir) {
     F.cheer[p.side] = .9;
     if (o.m.hp <= 0) return koHit(p, o, hx, hy, dir);
     const counter = o.st === 'atk';
-    if (mv.down || o.y > 0 || (mv.heavy && counter)) { o.st = 'down'; o.t = 0; o.landed = false; o.vy = 4.2; o.vx = dir * mv.kb * .9; }
+    if (mv.down || o.y > 0 || (mv.heavy && counter)) { dropHeld(o); o.st = 'down'; o.t = 0; o.landed = false; o.vy = 4.2; o.vx = dir * mv.kb * .9; }
     else { o.st = 'hit'; o.t = 0; o.stun = mv.stun; o.vx = dir * mv.kb; }
     if (Math.abs(o.x) > WALL - .1) p.vx = -dir * mv.kb * .5;
     F.stop = mv.stop * (counter ? 1.3 : 1); F.shake = Math.max(F.shake, mv.shake);
@@ -2369,7 +2416,7 @@ function landHit(p, o, mv, n, hx, hy, dir) {
   }
 }
 function koHit(p, o, hx, hy, dir) {
-  o.m.hp = 0; o.st = 'ko'; o.t = 0; o.landed = false; o.vy = 5; o.vx = dir * 3.2;
+  dropHeld(o); o.m.hp = 0; o.st = 'ko'; o.t = 0; o.landed = false; o.vy = 5; o.vx = dir * 3.2;
   F.stop = .24; F.slow = 1.3; F.shake = 26; F.koFlash = .14;
   F.fx.push({ k: 'spark', x: hx, y: hy, t: 0, col: '#ffffff', big: true });
   sfx('ko'); thud(1); buzz(380, 4, [90, 50, 220]); banner('K.O.', null, 1.5, '#ef4444');
@@ -2391,19 +2438,25 @@ function fbody(p, o, inp, h) {
   switch (p.st) {
     case 'idle': case 'walk': {
       p.face = o.x >= p.x ? 1 : -1;
-      if (inp.atk && canAtk(p, inp.atk)) { startAtk(p, inp.atk); inp.used = true; break; }
+      // PICK UP: grab what's at your feet. Holding something, every swing is a smash with it
+      if (inp.atk === 'item' && !p.item) { inp.used = true; const it = itemNear(p); if (it) { p.st = 'pick'; p.t = 0; p.vx = 0; p.grab = it; break; } }
+      if (inp.atk && p.item) inp.atk = 'item';
+      if (inp.atk && inp.atk !== 'item' || inp.atk === 'item' && p.item) { if (canAtk(p, inp.atk)) { startAtk(p, inp.atk); inp.used = true; break; } }
       if (inp.jump) { p.st = 'jump'; p.t = 0; p.vy = 5.6; p.vx = inp.x * 2.4; p.airAtk = false; inp.usedJump = true; break; }
-      p.vx = inp.x * (p.back ? 1.05 : 1.45); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
+      p.vx = inp.x * (p.back ? .85 : 1.15); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
     }
-    case 'jump': if (inp.atk && inp.atk !== 'power' && !p.airAtk) { p.airAtk = true; startAtk(p, 'air'); inp.used = true; } break;
+    case 'pick': p.vx = 0;
+      if (p.t > .28 && p.grab) { const it = p.grab; p.grab = null; if (!it.held && F.items.includes(it) && Math.abs(it.x - p.x) < 1.1) { it.held = p; p.item = it; p.body && p.body.tiltG.add(it.mesh); beep(330, .06, 'triangle', .05); } }
+      if (p.t > .62) { p.st = 'idle'; p.t = 0; } break;
+    case 'jump': if (inp.atk && inp.atk !== 'power' && inp.atk !== 'item' && !p.item && !p.airAtk) { p.airAtk = true; startAtk(p, 'air'); inp.used = true; } break;
     case 'atk': {
-      const A = p.atk, mv = MOVES[A.name], wp = FX.WEAPONS[p.m.weapon], T0 = mv.su / wp.speed, T1 = T0 + mv.ac, T2 = T1 + mv.rc / wp.speed;
+      const A = p.atk, mv = MOVES[A.name], wp = FX.WEAPONS[p.m.weapon], sp = wspeed(p, A.name), T0 = mv.su / sp, T1 = T0 + mv.ac, T2 = T1 + mv.rc / sp;
       if (!air) p.vx *= Math.pow(.002, h);
-      if (A.name === 'heavy' && p.t < T0) p.vx = p.face * .5;
+      if ((A.name === 'heavy' || A.name === 'item') && p.t < T0) p.vx = p.face * .45;
       if (A.name === 'power' && wp.throws) { if (p.t >= T0 && !A.fired) { A.fired = true; throwRock(p); } }
       else if (p.t >= T0 && p.t < T1 && !A.hit) tryHit(p, o, mv, A.name);
       // a swing that lands can roll straight into the next one
-      if (A.hit && p.t > T0 + .03 && inp.atk && chainOK(A.name, inp.atk, p)) { startAtk(p, inp.atk); inp.used = true; break; }
+      if (A.hit && p.t > T0 + .03 && inp.atk && !p.item && chainOK(A.name, inp.atk, p)) { startAtk(p, inp.atk); inp.used = true; break; }
       if (A.name === 'air') { if (!air && p.t > .05) { p.st = 'idle'; p.t = 0; } break; }
       if (p.t >= T2) { p.st = 'idle'; p.t = 0; }
       break;
@@ -2494,6 +2547,7 @@ function endFight() {
   const end = F.end || { won: false };
   for (const v of F.view.values()) FV.A.scene.remove(v.root);
   F.rocks.forEach(r => FV.A.scene.remove(r));
+  F.items.forEach(i => i.mesh.parent && i.mesh.parent.remove(i.mesh));
   FV.wrap.style.display = 'none';
   if (F.car) { F.car.chase = null; F.car.bump = 10; F.car.wait = 1.5; }
   if (!end.won && end.truck) { T = new W.Truck(W.START.x, W.START.z, W.START.h); S.car = Math.min(S.car, 40); S.tyres = S.tyres.map(t => Math.min(t, 50)); camInit = true; }
@@ -2520,8 +2574,11 @@ function poseOf(p) {
     case 'idle': { const q = FX.blend(K.guard, K.idle, 0); q.hips += Math.sin(F.t * 3.2 + p.side) * .018; return q; }
     case 'walk': return walkPose(K.guard, p.t);
     case 'jump': return K.jump;
+    case 'pick': { const k = Math.sin(clamp(p.t / .62, 0, 1) * Math.PI), c = FX.blend(K.guard, K.guard, 0);
+      Object.assign(c.d, { thighL: [.1, -.45, .88], shinL: [.05, -1, -.1], thighR: [-.1, -.6, .5], shinR: [-.05, -1, -.35], upperarmR: [-.15, -.75, .6], forearmR: [0, -.8, .55], spine: [0, .85, .55], chest: [0, .8, .6] });
+      return FX.blend(K.guard, c, k * .95); }
     case 'atk': {
-      const A = p.atk, mv = MOVES[A.name], sp = FX.WEAPONS[p.m.weapon].speed, T0 = mv.su / sp, T1 = T0 + mv.ac, T2 = T1 + mv.rc / sp, wind = K[mv.wind], hit = K[mv.hit];
+      const A = p.atk, mv = MOVES[A.name], sp = wspeed(p, A.name), T0 = mv.su / sp, T1 = T0 + mv.ac, T2 = T1 + mv.rc / sp, wind = K[mv.wind], hit = K[mv.hit];
       if (p.t < T0) return FX.blend(A.name === 'air' ? K.jump : K.guard, wind, ease(p.t / T0));
       if (p.t < T1) return FX.blend(wind, hit, ease((p.t - T0) / (T1 - T0) * 2.2));
       return FX.blend(hit, K.guard, ease((p.t - T1) / (T2 - T1)));
@@ -2558,7 +2615,8 @@ function drawFight() {
     const want = lying ? 1.45 : (v.st === 'down' || v.st === 'ko') ? Math.min(.9, v.t * 3) : v.st === 'rise' ? 1.45 * (1 - ease(v.t / .6)) : 0;
     v.tilt += (want - v.tilt) * .3; v.body.tilt(v.tilt);
     v.body.pose(pz);
-    v.wpn.visible = v.wpnT <= 0; FX.aimWeapon(v.body, v.wpn, pz.wd);
+    v.wpn.visible = v.wpnT <= 0 && !v.item; FX.aimWeapon(v.body, v.wpn, pz.wd);
+    if (v.item) { if (v.item.mesh.parent !== v.body.tiltG) v.body.tiltG.add(v.item.mesh); FX.aimWeapon(v.body, v.item.mesh, pz.wd); }
   }
   // thrown rocks
   while (F.rocks.length < F.balls.length) { const r = FX.makeWeapon('rock'); F.rocks.push(r); A.scene.add(r); }
@@ -2618,23 +2676,26 @@ function drawFightHud() {
   bar(f.mine[f.a], 0); bar(f.theirs[f.b], 1);
   g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(cx - 42, 10, 84, 40); g.strokeStyle = '#fde68a'; g.lineWidth = 2; g.strokeRect(cx - 42, 10, 84, 40);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fde68a'; g.font = '900 11px system-ui'; g.fillText('BOUT', cx, 22); g.font = '900 20px Impact, system-ui'; g.fillStyle = '#fff'; g.fillText(String(f.round), cx, 39);
-  // the storyteller: a small caption under the scoreboard, two lines at a time, never covering the fight
-  if (f.cap && f.cap.text) {
-    g.font = 'italic 600 15px Georgia, serif'; const lines = wrapW(g, f.cap.text, Math.min(560, LW * .5)), pages = Math.ceil(lines.length / 2), pg = Math.floor(f.cap.t / 3.6);
-    if (pg < pages) {
-      const show = lines.slice(pg * 2, pg * 2 + 2), bw = Math.max(...show.map(l => g.measureText(l).width)) + 30, by = 92;
-      g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect ? g.roundRect(cx - bw / 2, by, bw, 12 + show.length * 20, 10) : g.rect(cx - bw / 2, by, bw, 12 + show.length * 20); g.fill();
-      g.fillStyle = '#f5efe0'; g.textBaseline = 'top'; show.forEach((l, i) => g.fillText(l, cx, by + 7 + i * 20));
+  // every word anybody says sits in one slim strip on the bottom edge, between the stick and the buttons, never over the fighters
+  // (Jan 1 phone test: captions and trash talk were in the middle of the screen)
+  {
+    const sx0 = 240, sx1 = Math.max(sx0 + 220, LW - 360), sw = sx1 - sx0, scx = (sx0 + sx1) / 2; let show = null, col = '#f5efe0', fnt = 'italic 600 13px Georgia, serif';
+    g.font = fnt;
+    if (!f.ready) { show = ['Everybody getting out the trucks…']; }
+    else if (f.cap && f.cap.text) { const lines = wrapW(g, f.cap.text, sw - 20), pages = Math.ceil(lines.length / 2), pg = Math.floor(f.cap.t / 3.6); if (pg < pages) show = lines.slice(pg * 2, pg * 2 + 2); }
+    if (!show && f.st === 'intro' && f.say) { fnt = 'italic 700 12px system-ui'; g.font = fnt; col = '#fde68a'; show = [[f.mine[f.a], f.say[0]], [f.theirs[f.b], f.say[1]]].map(([m, l]) => { let t = `${m.name}: "${l}"`; while (g.measureText(t).width > sw - 20 && t.length > 12) t = t.slice(0, -2); return t; }); }
+    if (show) {
+      const bh = 8 + show.length * 15, by = 540 - bh - 4;
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect ? g.roundRect(sx0, by, sw, bh, 8) : g.rect(sx0, by, sw, bh); g.fill();
+      g.font = fnt; g.fillStyle = col; g.textAlign = 'center'; g.textBaseline = 'top'; show.forEach((l, i) => g.fillText(l, scx, by + 5 + i * 15));
     }
   }
-  if (!f.ready) { g.font = '900 15px system-ui'; g.fillStyle = '#fde68a'; g.textBaseline = 'middle'; g.fillText('EVERYBODY GETTING OUT THE TRUCKS…', cx, 270); }
   // the bout card over the yard while the next two walk out
   if (f.st === 'intro' && f.ready && !f.end) {
     const me = f.mine[f.a], them = f.theirs[f.b];
     hudText(g, 'BOUT ' + f.round, cx, 205, 58);
     g.font = '900 22px Impact, system-ui'; g.textBaseline = 'middle'; g.lineWidth = 5; g.strokeStyle = '#000'; const vs = `${me.name.toUpperCase()}  VS  ${them.name.toUpperCase()}`;
     g.strokeText(vs, cx, 252); g.fillStyle = '#fff'; g.fillText(vs, cx, 252);
-    if (f.say) { g.font = 'italic 700 15px system-ui'; g.lineWidth = 4; [[me, f.say[0]], [them, f.say[1]]].forEach(([m, l], i) => { const t = `${m.name}: "${l}"`; g.strokeText(t, cx, 284 + i * 22, LW - 120); g.fillStyle = '#fde68a'; g.fillText(t, cx, 284 + i * 22, LW - 120); }); }
     if (f.round > 1) { g.font = '800 13px system-ui'; g.fillStyle = '#fff'; g.fillText(`${alive(f.mine).length} left on your side, ${alive(f.theirs).length} on theirs`, cx, 336); }
   }
   for (const p of f.p) if (p.combo >= 2 && p.comboT > 0) { g.globalAlpha = Math.min(1, p.comboT * 2); hudText(g, p.combo + ' HITS', p.side ? LW - 150 : 150, 160, 34, p.side ? '#fca5a5' : '#facc15'); g.globalAlpha = 1; }
@@ -2649,7 +2710,15 @@ function drawFightHud() {
   g.fillStyle = 'rgba(255,255,255,.55)'; g.font = '900 11px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('▲ JUMP', sx, sy - 92);
   const me = f.mine[f.a];
   for (const bt of BTNS) {
-    const x = LW - bt.dx, y = bt.y, on = (f.btn.get(bt.id) || 0) > 0, ready = bt.id !== 'power' || me.meter >= 100;
+    const mp = f.p[0], held = bt.id === 'item' && mp && mp.item, near = bt.id === 'item' && mp && !mp.item && itemNear(mp);
+    const x = LW - bt.dx, y = bt.y, on = (f.btn.get(bt.id) || 0) > 0, ready = bt.id === 'item' ? !!(held || near) : bt.id !== 'power' || me.meter >= 100;
+    if (bt.id === 'item') {
+      g.fillStyle = on ? 'rgba(253,224,71,.85)' : held ? `rgba(251,146,60,${.5 + .25 * Math.abs(Math.sin(f.t * 5))})` : near ? 'rgba(134,239,172,.5)' : 'rgba(0,0,0,.22)';
+      g.strokeStyle = held ? '#fdba74' : near ? '#bbf7d0' : 'rgba(255,255,255,.35)'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, bt.r, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = ready ? '#fff' : 'rgba(255,255,255,.5)'; g.font = `900 ${held ? 15 : 14}px Impact, system-ui`; g.fillText(held ? 'SMASH' : 'PICK UP', x, y - (held ? 6 : 0));
+      if (held) { g.font = '800 9px system-ui'; g.fillText(ITEMS[mp.item.kind].name, x, y + 12); }
+      continue;
+    }
     g.fillStyle = on ? 'rgba(253,224,71,.85)' : bt.id === 'power' ? (ready ? `rgba(56,189,248,${.45 + .3 * Math.abs(Math.sin(f.t * 6))})` : 'rgba(14,165,233,.18)') : 'rgba(0,0,0,.35)';
     g.strokeStyle = bt.id === 'power' ? '#7dd3fc' : '#fde68a'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, bt.r, 0, 7); g.fill(); g.stroke();
     if (bt.id === 'power' && !ready) { g.strokeStyle = '#38bdf8'; g.lineWidth = 5; g.beginPath(); g.arc(x, y, bt.r - 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * me.meter / 100); g.stroke(); }
