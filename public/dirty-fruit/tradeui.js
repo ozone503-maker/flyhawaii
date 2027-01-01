@@ -185,7 +185,10 @@ export function initTrade(ctx) {
   function stolenHere(s) { return !TR.growsOwn(s) && s.sells.some(i => TR.isStolen(i) && s.stock[i] > 0); }
   function stolenLock(s, now) { return stolenHere(s) && !(s.cleared > now); }
   function challengeHtml(s) {
-    const k = TR.challengeFor(s, s.visit || 0), who = s.name.replace("'s place", ''), dare = say(s.who || 'neighbor', 'dare', rnd);
+    // Jan 1: stolen-stock spots asked for a fight every time, so the first street was fight after fight. Early in a drive, or right after
+    // a fight, they ask for a dice roll or a trade instead
+    let k = TR.challengeFor(s, s.visit || 0); if (k === 'fight' && ctx.fightOK && !ctx.fightOK()) k = TR.h01(s.id, 'alt', s.visit || 0) < .5 ? 'roll' : 'want';
+    const who = s.name.replace("'s place", ''), dare = say(s.who || 'neighbor', 'dare', rnd);
     const head = '<h3>STOLEN FRUITY PUPPY STOCK · THEY WANT SOMETHING FIRST</h3>';
     if (k === 'fight') return head + `<div class="empty">${dare ? '"' + dare + '" ' : ''}Beat ${who}'s crew and they sell it back.</div><div class="stash"><button data-a="chfight">FIGHT FOR IT</button><button data-a="chpay">PAY THEM OFF 30 KDU</button></div>`;
     if (k === 'roll') return head + `<div class="empty">${who} doesn't believe it's yours. The DM rolls a d20, plus 1 for every rider. Hit 11 for a fair price. Miss and they charge half again.</div><div class="stash"><button data-a="chroll">ROLL FOR IT</button><button data-a="chpay">PAY THEM OFF 30 KDU</button></div>`;

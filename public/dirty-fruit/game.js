@@ -1956,7 +1956,7 @@ function damage(dt) {
 
 // ---- main loop ----
 let T = new W.Truck(W.START.x, W.START.z, W.START.h);
-const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2, dm: t => dm(t), price: id => price(id), standing: id => standing(id), moodAdd: (id, n) => moodAdd(id, n), challengeFight: (s, after) => startFight({ who: s.who, spot: s, after }) });
+const TRADE = initTrade({ W, S, getT: () => T, ipo, save: () => { save(); updateHud(); }, beep, CREWK, crewImg, setPaint: c => paint.color.set(c), beforeShow: (s, go) => beforeShow(s, go), onEvent: (k, a) => onTradeEvent(k, a), known: id => known(id), riders: true, seats: () => 2, dm: t => dm(t), price: id => price(id), standing: id => standing(id), moodAdd: (id, n) => moodAdd(id, n), challengeFight: (s, after) => startFight({ who: s.who, spot: s, after }), fightOK: () => fightsAllowed() });
 // ---- the crew out driving Eden Roc: their trucks on the real roads, as real photos turned to the side you see them from ----
 const CAR_VIEWS = {
   rear: { file: 'art/photo/truck-rear.webp', w: 2.3, h: 2.3 * 422 / 768 * 1.35 },
