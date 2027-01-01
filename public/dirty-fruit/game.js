@@ -2153,14 +2153,16 @@ function stageFor(o) { return o.ghost ? 'kilauea' : !o.who ? 'edennova' : STAGES
 setTimeout(() => { FX.loadModel('jessie'); FX.loadDolls(); }, 6000);
 
 // ---- the moves. Times stretch or shrink with the tool: an o'o bar is slow and heavy, a stick is quick ----
+// Dec 31 phone test: the first version was far too quick, so swings wind up and recover slower, people walk slower and each hit takes less
 const MOVES = {
-  light: { su: .1, ac: .1, rc: .17, kb: 1.7, stop: .075, stun: .3, shake: 7, buzz: 25, chip: 1, wind: 'windL', hit: 'swingL' },
-  heavy: { su: .25, ac: .12, rc: .3, kb: 3.1, stop: .12, stun: .46, shake: 12, buzz: 45, chip: 2, wind: 'windH', hit: 'smashH', heavy: true },
-  air: { su: .07, ac: .22, rc: .08, kb: 2.6, stop: .1, stun: .38, shake: 10, buzz: 38, chip: 2, wind: 'windH', hit: 'smashH' },
-  power: { su: .3, ac: .16, rc: .4, kb: 5.2, stop: .2, stun: .6, shake: 22, buzz: 90, chip: 4, wind: 'windH', hit: 'smashH', down: true, power: true },
+  light: { su: .2, ac: .14, rc: .32, kb: 1.3, stop: .085, stun: .5, shake: 7, buzz: 25, chip: .5, wind: 'windL', hit: 'swingL' },
+  heavy: { su: .46, ac: .18, rc: .56, kb: 2.3, stop: .14, stun: .72, shake: 12, buzz: 45, chip: 1, wind: 'windH', hit: 'smashH', heavy: true },
+  air: { su: .12, ac: .3, rc: .14, kb: 2, stop: .12, stun: .6, shake: 10, buzz: 38, chip: 1, wind: 'windH', hit: 'smashH' },
+  power: { su: .55, ac: .24, rc: .7, kb: 3.8, stop: .22, stun: .9, shake: 22, buzz: 90, chip: 2, wind: 'windH', hit: 'smashH', down: true, power: true },
 };
+const DMG_SCALE = .34;
 const GRAV = 15, WALL = 4.4;
-function moveDmg(p, name) { const w = FX.WEAPONS[p.m.weapon]; return name === 'light' ? w.light : name === 'power' ? w.heavy * 1.6 : w.heavy * (name === 'air' ? .85 : 1); }
+function moveDmg(p, name) { const w = FX.WEAPONS[p.m.weapon]; return DMG_SCALE * (name === 'light' ? w.light : name === 'power' ? w.heavy * 1.6 : w.heavy * (name === 'air' ? .85 : 1)); }
 function moveReach(p, name) { const w = FX.WEAPONS[p.m.weapon]; return w.reach + (name === 'heavy' ? .12 : name === 'power' ? .35 : 0); }
 
 // ---- everyone in the yard ----
@@ -2310,10 +2312,10 @@ function aiInput(p, o, h) {
   const A = p.ai || (p.ai = { t: 0, x: 0, saw: false }), d = Math.abs(o.x - p.x), lvl = F.lvl;
   A.t -= h; const inp = { x: A.x, jump: false, atk: null };
   const threat = (o.st === 'atk' && d < moveReach(o, o.atk.name) + .5) || F.balls.some(b => b.side !== p.side && Math.abs(b.x - p.x) < 2.2);
-  if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .4; } }
+  if (threat && !A.saw) { A.saw = true; if (Math.random() < lvl * .75) { A.x = -p.face; A.t = .7; } }
   if (!threat) A.saw = false;
   if (A.t <= 0) {
-    A.t = rnd(.3, .62) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
+    A.t = rnd(.7, 1.3) / (.55 + lvl); const r = Math.random(), reach = moveReach(p, 'light');
     if (d > reach + .9) { A.x = p.face; if (p.m.meter >= 100 && r < .25 + lvl * .3) inp.atk = 'power'; else if (r < .05) inp.jump = true; }
     else if (d > reach - .05) { if (r < .5) A.x = p.face; else if (r < .5 + lvl * .3) { A.x = 0; inp.atk = 'heavy'; } else if (r < .9) A.x = 0; else { inp.jump = true; A.x = p.face; } }
     else { A.x = 0; if (r < .3 + lvl * .2) inp.atk = 'light'; else if (r < .48 + lvl * .12) inp.atk = 'heavy'; else if (r < .74) A.x = -p.face; else if (p.m.meter >= 100 && r > .9) inp.atk = 'power'; }
@@ -2330,7 +2332,7 @@ function chainOK(prev, next, p) { return (prev === 'light' && (next === 'heavy' 
 function startAtk(p, n) {
   p.st = 'atk'; p.t = 0; p.atk = { name: n, hit: false, fired: false };
   p.chain = n === 'light' ? p.chain + 1 : 0;
-  if (n === 'power') { p.m.meter = 0; if (!FX.WEAPONS[p.m.weapon].throws) { p.vy = 3.2; p.vx = p.face * 4.2; } beep(520, .25, 'sawtooth', .06); }
+  if (n === 'power') { p.m.meter = 0; if (!FX.WEAPONS[p.m.weapon].throws) { p.vy = 3.2; p.vx = p.face * 2.6; } beep(520, .25, 'sawtooth', .06); }
   else beep(n === 'light' ? 420 : 300, .04, 'triangle', .025);
 }
 function tryHit(p, o, mv, n) {
@@ -2341,7 +2343,7 @@ function tryHit(p, o, mv, n) {
 }
 function landHit(p, o, mv, n, hx, hy, dir) {
   const blocked = o.y <= 0 && o.back && ['idle', 'walk', 'block'].includes(o.st);
-  p.m.meter = Math.min(100, p.m.meter + (blocked ? 4 : 10)); o.m.meter = Math.min(100, o.m.meter + (blocked ? 4 : 6));
+  p.m.meter = Math.min(100, p.m.meter + (blocked ? 3 : 6)); o.m.meter = Math.min(100, o.m.meter + (blocked ? 3 : 4));
   const pow = p.side ? .8 + F.lvl * .32 : 1;
   if (blocked) {
     o.st = 'block'; o.t = 0; o.stun = mv.stun * .7; o.vx = dir * mv.kb * .75;
@@ -2367,7 +2369,7 @@ function landHit(p, o, mv, n, hx, hy, dir) {
   }
 }
 function koHit(p, o, hx, hy, dir) {
-  o.m.hp = 0; o.st = 'ko'; o.t = 0; o.landed = false; o.vy = 5; o.vx = dir * 4.4;
+  o.m.hp = 0; o.st = 'ko'; o.t = 0; o.landed = false; o.vy = 5; o.vx = dir * 3.2;
   F.stop = .24; F.slow = 1.3; F.shake = 26; F.koFlash = .14;
   F.fx.push({ k: 'spark', x: hx, y: hy, t: 0, col: '#ffffff', big: true });
   sfx('ko'); thud(1); buzz(380, 4, [90, 50, 220]); banner('K.O.', null, 1.5, '#ef4444');
@@ -2391,13 +2393,13 @@ function fbody(p, o, inp, h) {
       p.face = o.x >= p.x ? 1 : -1;
       if (inp.atk && canAtk(p, inp.atk)) { startAtk(p, inp.atk); inp.used = true; break; }
       if (inp.jump) { p.st = 'jump'; p.t = 0; p.vy = 5.6; p.vx = inp.x * 2.4; p.airAtk = false; inp.usedJump = true; break; }
-      p.vx = inp.x * (p.back ? 1.7 : 2.3); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
+      p.vx = inp.x * (p.back ? 1.05 : 1.45); p.st = inp.x ? 'walk' : 'idle'; if (!inp.x) p.chain = 0; break;
     }
     case 'jump': if (inp.atk && inp.atk !== 'power' && !p.airAtk) { p.airAtk = true; startAtk(p, 'air'); inp.used = true; } break;
     case 'atk': {
       const A = p.atk, mv = MOVES[A.name], wp = FX.WEAPONS[p.m.weapon], T0 = mv.su / wp.speed, T1 = T0 + mv.ac, T2 = T1 + mv.rc / wp.speed;
       if (!air) p.vx *= Math.pow(.002, h);
-      if (A.name === 'heavy' && p.t < T0) p.vx = p.face * .8;
+      if (A.name === 'heavy' && p.t < T0) p.vx = p.face * .5;
       if (A.name === 'power' && wp.throws) { if (p.t >= T0 && !A.fired) { A.fired = true; throwRock(p); } }
       else if (p.t >= T0 && p.t < T1 && !A.hit) tryHit(p, o, mv, A.name);
       // a swing that lands can roll straight into the next one
@@ -2407,8 +2409,8 @@ function fbody(p, o, inp, h) {
       break;
     }
     case 'hit': case 'block': p.stun -= h; if (p.stun <= 0) { p.st = 'idle'; p.t = 0; } break;
-    case 'down': if (!air && p.t > .12) { if (!p.landed) { p.landed = true; p.lieT = 0; F.fx.push({ k: 'dust', x: p.x, y: .05, t: 0 }); thud(0); F.shake = Math.max(F.shake, 8); } p.lieT += h; if (p.lieT > .8) { p.st = 'rise'; p.t = 0; } } break;
-    case 'rise': if (p.t > .4) { p.st = 'idle'; p.t = 0; } break;
+    case 'down': if (!air && p.t > .12) { if (!p.landed) { p.landed = true; p.lieT = 0; F.fx.push({ k: 'dust', x: p.x, y: .05, t: 0 }); thud(0); F.shake = Math.max(F.shake, 8); } p.lieT += h; if (p.lieT > 1.2) { p.st = 'rise'; p.t = 0; } } break;
+    case 'rise': if (p.t > .6) { p.st = 'idle'; p.t = 0; } break;
     case 'ko': if (!air && p.t > .12 && !p.landed) { p.landed = true; F.fx.push({ k: 'dust', x: p.x, y: .05, t: 0 }); thud(1); F.shake = Math.max(F.shake, 14); buzz(120, 3); } break;
   }
   physics(p, h, air);
@@ -2421,7 +2423,7 @@ function physics(p, h, air) {
   p.x = clamp(p.x, -WALL, WALL);
 }
 function throwRock(p) {
-  F.balls.push({ x: p.x + p.face * .5, y: 1.55, vx: p.face * 9.5, vy: 1.6, side: p.side, t: 0, spin: 0 });
+  F.balls.push({ x: p.x + p.face * .5, y: 1.55, vx: p.face * 6.5, vy: 1.2, side: p.side, t: 0, spin: 0 });
   p.wpnT = .7; beep(260, .08, 'triangle', .06);
 }
 function stepBalls(h) {
@@ -2524,10 +2526,10 @@ function poseOf(p) {
       if (p.t < T1) return FX.blend(wind, hit, ease((p.t - T0) / (T1 - T0) * 2.2));
       return FX.blend(hit, K.guard, ease((p.t - T1) / (T2 - T1)));
     }
-    case 'hit': return FX.blend(K.hit, K.guard, ease((p.t - .12) / .25));
+    case 'hit': return FX.blend(K.hit, K.guard, ease((p.t - .2) / .35));
     case 'block': return K.block;
     case 'down': case 'ko': return p.y > .2 ? K.hit : K.down;
-    case 'rise': return FX.blend(K.down, K.guard, ease(p.t / .4));
+    case 'rise': return FX.blend(K.down, K.guard, ease(p.t / .6));
     case 'win': return FX.blend(K.win, K.idle, .25 + .25 * Math.sin(p.t * 7));
   }
   return K.guard;
@@ -2553,7 +2555,7 @@ function drawFight() {
     v.root.position.set(v.x + (v.flash > 0 && F.stop > 0 ? rnd(-.04, .04) : 0), v.y + (pz.hips || 0), v.z);
     v.body.facing(v.walking && v.st !== 'idle' && v.st !== 'walk' ? (v.gx > v.x ? 1 : -1) : v.face);
     const lying = v.st === 'out' || ((v.st === 'down' || v.st === 'ko') && v.y <= .2 && v.t > .15);
-    const want = lying ? 1.45 : (v.st === 'down' || v.st === 'ko') ? Math.min(.9, v.t * 3) : v.st === 'rise' ? 1.45 * (1 - ease(v.t / .4)) : 0;
+    const want = lying ? 1.45 : (v.st === 'down' || v.st === 'ko') ? Math.min(.9, v.t * 3) : v.st === 'rise' ? 1.45 * (1 - ease(v.t / .6)) : 0;
     v.tilt += (want - v.tilt) * .3; v.body.tilt(v.tilt);
     v.body.pose(pz);
     v.wpn.visible = v.wpnT <= 0; FX.aimWeapon(v.body, v.wpn, pz.wd);
