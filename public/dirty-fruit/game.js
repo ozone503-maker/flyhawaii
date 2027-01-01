@@ -14,6 +14,7 @@ import { initFilm } from './film.js';
 import { CAR, BANTER, DM, THEFT_TALK } from './data/car.js';
 import { MORE_BANTER, MORE_IDLE, FIGHT_TALK } from './data/banter2.js';
 import { NARRATOR } from './data/narrator.js';
+import { VO, VO_PAT } from './data/vo.js';
 for (const id in MORE_IDLE) { CAR[id] = CAR[id] || {}; CAR[id].idle = [...(CAR[id].idle || []), ...MORE_IDLE[id]]; }
 const ALL_BANTER = [...BANTER, ...MORE_BANTER];
 import { SCENES, RUMORS } from './data/story.js';
@@ -1100,7 +1101,14 @@ $('sound').onclick = e => { e.stopPropagation(); S.sound = !S.sound; $('sound').
 let heldLine = null;
 let sayHide = 0;
 function sayLine(t) { t = String(t).replace(/^🎲 DM: /, '').split(/(?<=[.!?])\s/)[0]; $('ipoText').textContent = t; $('ipo').classList.remove('quiet'); clearTimeout(sayHide); sayHide = setTimeout(() => $('ipo').classList.add('quiet'), 3500); return true; }
-function ipo(text) { sayLine('Ipo: ' + text); }
+// Jan 1: everyone talks out loud now. Ipo and Erv in their own cloned voices, the crew in Speko voices (data/vo.js, art/vo)
+let voAudio = null;
+function voice(id, text) {
+  const n = VO[id] && VO[id][text]; if (n == null || !S.sound || performance.now() < narrUntil) return;
+  if (voAudio) voAudio.pause(); const a = new Audio('art/vo/' + id + '/' + n + '.mp3'); a.volume = .95; a.play().catch(() => {}); voAudio = a;
+}
+const IPO_PAT = [[/stay chasing you fo your load/, 'chase'], [/wen jack \d+ KDU off you/, 'jacked'], [/^Jackers wen get you/, 'jackers'], [/^You wen lose /, 'lost'], [/stay sleeping\. Next!|^Down goes |is done\.$/, 'ko'], [/ran off da|stay lying in da road/, 'won'], [/wen take everyting|wen take all your stuff/, 'robbed'], [/^Word stay out/, 'boom'], [/price wen crash/, 'crash'], [/ almost to /, 'near'], [/wen pull up\. Grab um/, 'pulled'], [/hop out\. Shoots\./, 'hop']];
+function ipo(text) { sayLine('Ipo: ' + text); if (VO.ipo && VO.ipo[text] != null) voice('ipo', text); else { const m = IPO_PAT.find(([r]) => r.test(text)); if (m) voice('ipo', VO_PAT[m[1]]); } }
 // ---- who's in the truck: a little window with their faces, and the talk in the cab ----
 const pickL = a => a[Math.floor(Math.random() * a.length)];
 let talkingId = null, talkingT = 0, carTalkT = 12, banterQ = [];
@@ -1113,6 +1121,7 @@ const narrEl = (() => { const d = document.createElement('div'); d.id = 'narr'; 
 let narrAudio = null, narrUntil = 0, narrLast = -99, narrQ = null, narrHide = 0; const narrPicked = {};
 function narrate(key, o = {}) {
   const set = NARRATOR[key]; if (!set) return null;
+  if (!o.waited && voAudio && !voAudio.paused && !voAudio.ended) { setTimeout(() => narrate(key, { ...o, waited: true }), 2600); return null; } // let the crew finish their line
   if (!o.force && (Math.random() > (o.chance ?? 1) || S.time - narrLast < 25)) return null;
   const busy = performance.now() < narrUntil;
   if (busy && !o.force) return null;
@@ -1128,8 +1137,8 @@ function narrate(key, o = {}) {
   return text;
 }
 function narrDone() { narrUntil = 0; if (heldLine) { const t = heldLine; heldLine = null; $('ipoText').textContent = t; } if (narrQ) { const [k, o] = narrQ; narrQ = null; setTimeout(() => narrate(k, { ...o, now: true }), 500); } }
-function talk(id, line) { if (!line || !CREWK[id]) return; talkingId = id; talkingT = 3.2; drawCrewWin(); }
-function dm(text) { sayLine('🎲 DM: ' + text); talkingId = null; drawCrewWin(); }
+function talk(id, line) { if (!line || !CREWK[id]) return; voice(id, line); talkingId = id; talkingT = 3.2; drawCrewWin(); }
+function dm(text) { sayLine('🎲 DM: ' + text); voice('erv', text); talkingId = null; drawCrewWin(); }
 // somebody in the truck reacts to what just happened (riders first, Jessie when riding alone)
 function react(moment, chance = 1) {
   if (Math.random() > chance) return false;
@@ -1337,6 +1346,7 @@ function arriveCard(who, title, line, chips, color) {
   const im = who && crewImg[who], ok = im && im.complete && im.naturalWidth, f = arrEl.querySelector('i');
   f.style.backgroundColor = who && CREWK[who] ? CREWK[who].color : color || '#fbbf24'; f.style.backgroundImage = ok ? `url(${im.src})` : 'none'; f.textContent = ok ? '' : who && CREWK[who] ? CREWK[who].name[0] : (title.includes('POST') ? '✉️' : title.includes('MARKET') ? '🧺' : '📦');
   arrEl.style.borderColor = color || '#fbbf24'; arrEl.querySelector('b').textContent = title; arrEl.querySelector('p').textContent = line || '';
+  if (who && line) voice(who, line);
   arrEl.querySelector('.c').innerHTML = chips.map(([t, minus]) => `<span class="${minus ? 'm' : ''}">${t}</span>`).join('');
   document.documentElement.style.setProperty('--arrBot', Math.round(VH - layout().dashTop + 70) + 'px');
   arrEl.hidden = false; arrEl.style.animation = 'none'; void arrEl.offsetWidth; arrEl.style.animation = '';
@@ -2700,7 +2710,11 @@ function knockOut(side) {
   setCap(nextT ? `${nextT.name} steps in.` : '');
   if (side) ipo(pickL([`${f.name} stay sleeping. Next!`, `Down goes ${f.name}!`, `${f.name} is done.`]));
 }
-function sayPair() { const pick = f => pickL(FIGHT_TALK[f.id] || FIGHT_TALK.goon); return [pick(F.mine[F.a]), pick(F.theirs[F.b])]; }
+function sayPair() {
+  const pick = f => pickL(FIGHT_TALK[f.id] || FIGHT_TALK.goon), a = F.mine[F.a], b = F.theirs[F.b], r = [pick(a), pick(b)];
+  const vid = f => FIGHT_TALK[f.id] ? f.id : 'goon'; setTimeout(() => voice(vid(a), r[0]), 400); setTimeout(() => voice(vid(b), r[1]), 2000);
+  return r;
+}
 function nextBout() {
   if (!alive(F.theirs).length) return fightOver(true);
   if (!alive(F.mine).length) return fightOver(false);
@@ -3221,7 +3235,7 @@ const ARROW = new THREE.Group();
 function arrowTarget() { return job && job.x != null ? { x: job.x, z: job.z } : null; }
 function updateArrow(now) {
   const t = arrowTarget();
-  ARROW.visible = !!t && S.mode === 'drive' && S.cam !== 'hood' && !S.cine;
+  ARROW.visible = false; // Jan 1: he asked for the green arrow to go
   if (!ARROW.visible) return;
   const dx = t.x - T.x, dz = t.z - T.z, d = Math.hypot(dx, dz), up = TOPV() ? 4.5 : 3.3;
   const lead = TOPV() ? 9 / (d || 1) : 0; ARROW.position.set(T.x + dx * lead, T.y + up + Math.sin(now / 220) * 0.12, T.z + dz * lead);
@@ -3398,4 +3412,4 @@ hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 FILM.probe();
 
 // Test hooks
-window.__smuggler = { gigOffer: () => gigOffer, gigNow: () => { gigT = 0; }, narrate, HOP: () => HOP, sendCar, fightNearest, fightView: () => FV, special: side => F && startSpecial(F.p[side]), mission: () => mission(), drawBig: () => drawBig(), cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
+window.__smuggler = { voAudio: () => voAudio && voAudio.src, ipo, gigOffer: () => gigOffer, gigNow: () => { gigT = 0; }, narrate, HOP: () => HOP, sendCar, fightNearest, fightView: () => FV, special: side => F && startSpecial(F.p[side]), mission: () => mission(), drawBig: () => drawBig(), cycleCam, scene: storyScene, openDir, closeDir, moodAdd, updateFight, drawCrewWin, react, dm, talk, startFight, fight: () => F, endFight, storyEvent, known, STORY, S, P, T: () => T, W, layout, shift, job: () => job, resetToRoad, cycleCam, TRADE, TRAFFIC, toggleMap, BOULDER, PACKS, GHOSTS, FILM, punch, startCine, get cine() { return S.cine; } };
