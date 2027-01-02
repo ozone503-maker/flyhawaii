@@ -1110,7 +1110,21 @@ function voice(id, text) {
 const IPO_PAT = [[/stay chasing you fo your load/, 'chase'], [/wen jack \d+ KDU off you/, 'jacked'], [/^Jackers wen get you/, 'jackers'], [/^You wen lose /, 'lost'], [/stay sleeping\. Next!|^Down goes |is done\.$/, 'ko'], [/ran off da|stay lying in da road/, 'won'], [/wen take everyting|wen take all your stuff/, 'robbed'], [/^Word stay out/, 'boom'], [/price wen crash/, 'crash'], [/ almost to /, 'near'], [/wen pull up\. Grab um/, 'pulled'], [/hop out\. Shoots\./, 'hop']];
 function ipo(text) { sayLine('Ipo: ' + text); if (VO.ipo && VO.ipo[text] != null) voice('ipo', text); else { const m = IPO_PAT.find(([r]) => r.test(text)); if (m) voice('ipo', VO_PAT[m[1]]); } }
 // ---- who's in the truck: a little window with their faces, and the talk in the cab ----
-const pickL = a => a[Math.floor(Math.random() * a.length)];
+// Jan 1 rule (his words): "lets make a rule about no repeating". Every pick goes through the whole pool, shuffled, before anything
+// comes back, never the same one twice in a row, and the order is kept between plays (docs/DESIGN.md, No repeating).
+const BAGS = (() => { try { return JSON.parse(localStorage.getItem('jr-bags') || '{}'); } catch (e) { return {}; } })();
+let bagSaveT = 0;
+const bagKeyOf = x => x && typeof x === 'object' ? (x.id ?? (Array.isArray(x) ? x.map(bagKeyOf).join('+') : JSON.stringify(x))) : String(x);
+const bagHash = str => { let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 + str.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+function pickL(a, tag = '') {
+  if (!a || !a.length) return undefined; if (a.length === 1) return a[0];
+  const keys = a.map(bagKeyOf), k = bagHash(tag + '|' + keys.join('\u0001'));
+  let b = BAGS[k]; if (!b || !b.q || b.n !== a.length) b = BAGS[k] = { n: a.length, q: [], last: -1 };
+  if (!b.q.length) { const q = keys.map((_, i) => i); for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; } if (q[0] === b.last) q.push(q.shift()); b.q = q; }
+  const i = b.q.shift(); b.last = i;
+  clearTimeout(bagSaveT); bagSaveT = setTimeout(() => { try { const ks = Object.keys(BAGS); if (ks.length > 900) ks.slice(0, ks.length - 900).forEach(x => delete BAGS[x]); localStorage.setItem('jr-bags', JSON.stringify(BAGS)); } catch (e) { } }, 1500);
+  return a[i];
+}
 let talkingId = null, talkingT = 0, carTalkT = 12, banterQ = [];
 // the storyteller fills the quiet stretches of road now and then
 let driveNarrT = 45;
@@ -1126,7 +1140,7 @@ function narrate(key, o = {}) {
   const busy = performance.now() < narrUntil;
   if (busy && !o.force) return null;
   if (busy && o.force && !o.now) { narrQ = [key, o]; return null; }
-  let i = Math.floor(Math.random() * set.length); if (set.length > 1 && i === narrPicked[key]) i = (i + 1) % set.length; narrPicked[key] = i;
+  const i = set.indexOf(pickL(set, 'narr:' + key)); narrPicked[key] = i;
   const text = set[i]; narrLast = S.time;
   if (narrAudio) { narrAudio.pause(); narrAudio = null; }
   let dur = 2 + text.length * 0.065;
@@ -1137,8 +1151,10 @@ function narrate(key, o = {}) {
   return text;
 }
 function narrDone() { narrUntil = 0; if (heldLine) { const t = heldLine; heldLine = null; $('ipoText').textContent = t; } if (narrQ) { const [k, o] = narrQ; narrQ = null; setTimeout(() => narrate(k, { ...o, now: true }), 500); } }
-function talk(id, line) { if (!line || !CREWK[id]) return; voice(id, line); talkingId = id; talkingT = 3.2; drawCrewWin(); }
-function dm(text) { sayLine('🎲 DM: ' + text); voice('erv', text); talkingId = null; drawCrewWin(); }
+const heardAt = {};
+// no repeating: a crew line that played in the last ten minutes stays quiet instead of playing again (some moments only have one line)
+function talk(id, line) { if (!line || !CREWK[id]) return; const hk = id + '|' + line; if (heardAt[hk] != null && S.time - heardAt[hk] < 600) return; heardAt[hk] = S.time; voice(id, line); talkingId = id; talkingT = 3.2; drawCrewWin(); }
+function dm(text) { sayLine('🎲 DM: ' + text); voice('erv', VO.erv && VO.erv[text] != null ? text : (Object.keys(VO.erv || {}).find(k => text.startsWith(k)) || text)); talkingId = null; drawCrewWin(); }
 // somebody in the truck reacts to what just happened (riders first, Jessie when riding alone)
 function react(moment, chance = 1) {
   if (Math.random() > chance) return false;
@@ -1387,7 +1403,7 @@ function finishChapter() {
   else { refreshKnown(); nextJob(true); setTimeout(() => storyScene('end'), 3000); }
 }
 // Eden Roc group deals: a post pops up with a place, a price and a timer. Take it and it becomes the goal until it's done or gone.
-let gigT = 45, gigOffer = null;
+let gigT = 45, gigOffer = null; const gigUsedA = [], gigUsedB = [];
 const gigEl = (() => { const d = document.createElement('div'); d.id = 'gigToast'; d.hidden = true; d.innerHTML = '<div class="t">EDEN ROC GROUP</div><div class="g"></div><div class="w"></div><div class="b"><button data-g="take">TAKE IT</button><button data-g="no">NAH</button></div>'; return d; })();
 { const st = document.createElement('style'); st.textContent = `#gigToast{position:absolute;left:10px;right:122px;top:var(--capTop,120px);z-index:8;background:#f0f4ff;color:#111827;border-left:6px solid #1877f2;border-radius:12px;padding:7px 10px;box-shadow:0 8px 24px rgba(0,0,0,.55)}
 #gigToast[hidden],body.fight #gigToast,body.cine #gigToast{display:none}#gigToast .t{font:900 9px system-ui;letter-spacing:.14em;color:#1877f2}#gigToast .g{font:900 15px system-ui;margin:1px 0}#gigToast .w{font:700 11px system-ui;color:#475569}
@@ -1407,9 +1423,10 @@ function updateGigs(dt) {
   const dd = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), named = s => s.kind !== 'neighbor';
   let nearA = pool.filter(s => { const d = dd(s, T); return d > 60 && d < 700; }); if (!nearA.length) return;
   if (nearA.some(named) && Math.random() < .6) nearA = nearA.filter(named);
-  const a = pickL(nearA); let farB = pool.filter(s => s !== a && dd(s, a) > 150 && dd(s, a) < 1400); if (!farB.length) return;
+  const a = pickL(nearA.filter(x => !gigUsedA.includes(x.id)).length ? nearA.filter(x => !gigUsedA.includes(x.id)) : (gigUsedA.length = 0, nearA)); gigUsedA.push(a.id); let farB = pool.filter(s => s !== a && dd(s, a) > 150 && dd(s, a) < 1400); if (!farB.length) return;
   if (farB.some(named)) farB = farB.filter(named);
-  const b = pickL(farB), it = ITEM[a.sells[0]], qty = 2 + Math.floor(Math.random() * 4), dAB = Math.hypot(b.x - a.x, b.z - a.z), dYA = Math.hypot(a.x - T.x, a.z - T.z);
+  { const f = farB.filter(x => !gigUsedB.includes(x.id)); if (f.length) farB = f; else gigUsedB.length = 0; }
+  const b = pickL(farB); gigUsedB.push(b.id); const it = ITEM[pickL(a.sells, 'gigitem')], qty = 2 + Math.floor(Math.random() * 4), dAB = Math.hypot(b.x - a.x, b.z - a.z), dYA = Math.hypot(a.x - T.x, a.z - T.z);
   const pay = Math.round((35 + dAB * .05 + qty * 6) / 5) * 5, time = Math.round((dYA + dAB) * 1.5 / 14 + 45);
   gigOffer = { a, b, item: (it ? it.name : 'boxes').toLowerCase(), qty, pay, time, left: 20 };
   gigEl.querySelector('.g').textContent = `${spotName(b)} pays ${pay} KDU`; gigEl.hidden = false; beep(990, .07, 'sine', .05); setTimeout(() => beep(1320, .09, 'sine', .05), 90);
@@ -2255,7 +2272,7 @@ function updateDogs(dt) {
       if (rd < 1.9 && sp > 3 && d.near <= 0 && S.mode === 'drive') {
         d.near = 2.5; T.v *= 0.97; buzz(45, 2); S.kick = Math.max(S.kick, 0.12); bark();
         const lat = rx * fz - rz * fx, s = lat >= 0 ? 1 : -1; d.x += fz * s * 1.6; d.z -= fx * s * 1.6;
-        if (S.time - dogTalkT > 14) { dogTalkT = S.time; if (!react('dogs')) ipo(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'][Math.floor(Math.random() * 4)]); }
+        if (S.time - dogTalkT > 14) { dogTalkT = S.time; if (!react('dogs')) ipo(pickL(['Ho! Watch da dogs, brah!', 'Dem poi dogs own dis road.', 'Almost! Slow down fo da dogs.', 'Auwe, da dogs stay everywhere today.'])); }
       }
       const k = Math.min(1, dt * 6); d.vx += (vx - d.vx) * k; d.vz += (vz - d.vz) * k;
       d.x += d.vx * dt; d.z += d.vz * dt;
@@ -2600,7 +2617,7 @@ function dropItemOnGround(it, x) {
 function spawnItem() {
   const taken = F.items.filter(i => !i.held).map(i => i.x); let x = 0;
   for (let k = 0; k < 12; k++) { x = rnd(-3.6, 3.6); if (taken.every(t => Math.abs(t - x) > 1.1) && F.p.every(p => Math.abs(p.x - x) > .8)) break; }
-  const kind = ITEM_KINDS[Math.floor(Math.random() * ITEM_KINDS.length)], it = { kind, x, z: .32, held: null, uses: ITEMS[kind].uses, mesh: makeItem(kind) };
+  const kind = pickL(ITEM_KINDS, 'item'), it = { kind, x, z: .32, held: null, uses: ITEMS[kind].uses, mesh: makeItem(kind) };
   F.items.push(it); dropItemOnGround(it, x); return it;
 }
 const itemNear = p => F.items.find(i => !i.held && Math.abs(i.x - p.x) < .85);

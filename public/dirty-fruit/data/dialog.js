@@ -302,13 +302,16 @@ export const LINES = {
 };
 
 // Pick a line for someone at a moment, without repeating anything used recently.
-const recent = [];
+const recent = [], USED = {};
 export function say(who, moment, rnd = Math.random) {
   const own = (LINES[who] && LINES[who][moment]) || [], voice = (LINES[VOICE[who] || 'local'] || {})[moment] || [], pool = own.concat(voice);
   if (!pool.length) return '';
-  const fresh = pool.filter(l => !recent.includes(l)), from = fresh.length ? fresh : pool;
-  const line = from[Math.floor(rnd() * from.length)];
-  recent.push(line); if (recent.length > 40) recent.shift();
+  // no repeating: every line for this person and moment gets used before any comes back, never the same one twice in a row
+  const k = who + '|' + moment, used = USED[k] || (USED[k] = []);
+  let fresh = pool.filter(l => !used.includes(l) && !recent.includes(l)); if (!fresh.length) fresh = pool.filter(l => !used.includes(l));
+  if (!fresh.length) { const last = used[used.length - 1]; used.length = 0; fresh = pool.filter(l => l !== last); if (!fresh.length) fresh = pool; }
+  const line = fresh[Math.floor(rnd() * fresh.length)];
+  used.push(line); recent.push(line); if (recent.length > 40) recent.shift();
   return line;
 }
 
