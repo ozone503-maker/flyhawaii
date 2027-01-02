@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import * as W from './world.js';
+import * as W from './world.js?v=0102b';
 import { initTrade } from './tradeui.js';
 import { dropIn } from './models.js';
 import * as FX from './fight3d.js';

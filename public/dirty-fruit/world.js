@@ -196,6 +196,58 @@ function fromPlace(pl, filter) {
 }
 const ft = fromPlace(PLACES.flashtown, r => r.name === 'Punahele Street');
 function nearRoad(name, x, z) { const n = nearestOnRoads(x, z, r => r.name === name); return { x: n.x, z: n.z, tx: n.tx, tz: n.tz, r: n.r }; }
+// Jan 1 (his words): "lets stop putting properties in the middle of roads. Let's put them on every pther corner except for the mantis base"
+// Every place a numbered road meets a cross road is a junction. Along each cross road, junctions take turns using the corner on one side
+// of the numbered road, then the other, so only every other corner gets a property. At a through crossing that's the two diagonal corners.
+function alongRoad(r, x, z) { let acc = 0, best = 1e9, bs = 0; for (let k = 0; k < r.pts.length - 1; k++) { const a = r.pts[k], b = r.pts[k + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (L * L), 0, 1), d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z); if (d < best) { best = d; bs = acc + t * L; } acc += L; } return { s: bs, d: best }; }
+function pointAt(r, dist) { let acc = 0; for (let k = 0; k < r.pts.length - 1; k++) { const a = r.pts[k], b = r.pts[k + 1], L = Math.hypot(b.x - a.x, b.z - a.z); if (acc + L >= dist) { const t = (dist - acc) / L; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: (b.x - a.x) / L, tz: (b.z - a.z) / L, r }; } acc += L; } const a = r.pts[r.pts.length - 2], b = r.pts[r.pts.length - 1], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: b.x, z: b.z, tx: (b.x - a.x) / L, tz: (b.z - a.z) / L, r }; }
+const CORNERS = (() => {
+  const js = []; // { r (numbered road), s (distance along it), a (cross road), sa (distance along cross road) }
+  roads.forEach(r => roads.forEach(o => {
+    if (o === r) return; const seen = [];
+    for (const p of o.pts) { const q = alongRoad(r, p.x, p.z); if (q.d < 4 && !seen.some(v => Math.abs(v - q.s) < 20)) { seen.push(q.s); js.push({ r, s: q.s, a: o, sa: alongRoad(o, p.x, p.z).s, x: p.x, z: p.z }); } }
+  }));
+  // turn order along each cross road
+  const byA = new Map(); js.forEach(j => { if (!byA.has(j.a)) byA.set(j.a, []); byA.get(j.a).push(j); });
+  for (const list of byA.values()) list.sort((u, v) => u.sa - v.sa).forEach((j, i) => { j.alt = i % 2 ? 1 : -1; });
+  const out = [];
+  for (const j of js) {
+    const aw = j.a.w / 2, back = aw + 20, aDir = pointAt(j.a, j.sa);
+    for (const dir of [1, -1]) {
+      const at = j.s + dir * back; if (at < 8 || at > j.r.len - 8) continue;
+      const p = pointAt(j.r, at);
+      for (const side of [1, -1]) {
+        const nx = -p.tz * side, nz = p.tx * side, hx = p.x + nx * (j.r.w / 2 + 16), hz = p.z + nz * (j.r.w / 2 + 16);
+        const sgn = Math.sign((hx - j.x) * aDir.tx + (hz - j.z) * aDir.tz) || 1;
+        const through = j.s > 20 && j.s < j.r.len - 20; if (sgn !== j.alt * (through ? dir : 1)) continue; // every other corner (diagonal ones at a through crossing)
+        const q = roadAt(hx, hz); if (q.seg && q.edge < 6) continue; // never on top of another road
+        out.push({ road: j.r.name, rr: j.r, p, side, x: hx, z: hz, jx: j.x, jz: j.z });
+      }
+    }
+  }
+  return out;
+})();
+const chainOf = name => {
+  const out = new Set(roads.filter(r => r.name === name));
+  for (let pass = 0; pass < 3; pass++) for (const r of [...out]) for (const [e, f] of [[r.pts[0], r.pts[1]], [r.pts[r.pts.length - 1], r.pts[r.pts.length - 2]]]) {
+    const dx = e.x - f.x, dz = e.z - f.z, L = Math.hypot(dx, dz) || 1;
+    for (const o of roads) { if (out.has(o) || o.name) continue; for (const [a, b] of [[o.pts[0], o.pts[1]], [o.pts[o.pts.length - 1], o.pts[o.pts.length - 2]]]) { if (Math.hypot(a.x - e.x, a.z - e.z) > 4) continue; const ox = b.x - a.x, oz = b.z - a.z, M = Math.hypot(ox, oz) || 1; if ((dx * ox + dz * oz) / (L * M) > 0.9) out.add(o); } }
+  }
+  return out;
+};
+let CORNER_MEMO = null;
+const cornerOf = () => CORNER_MEMO || (CORNER_MEMO = (() => {
+  const taken = [], res = {}, ftW = toWorld(PLACES.flashtown.lon, PLACES.flashtown.lat);
+  const free = c => taken.every(t => Math.hypot(t.x - c.x, t.z - c.z) > 45) && Math.hypot(ftW.x - c.x, ftW.z - c.z) > 45;
+  for (const c of CREW.filter(c => c.road && c.id !== 'mantis' && c.id !== 'ryan')) {
+    const home = pointOnRoad(c.road, c.f), ch = chainOf(c.road), cand = CORNERS.filter(k => ch.has(k.rr) && free(k)).sort((u, v) => Math.hypot(u.p.x - home.x, u.p.z - home.z) - Math.hypot(v.p.x - home.x, v.p.z - home.z));
+    if (cand.length) { res[c.id] = cand[0]; taken.push(cand[0]); }
+  }
+  // Ryan stays across the street from Ipo (his words: Rooster Island is across the street)
+  if (res.ipo) { const k = res.ipo, nx = k.p.tz * k.side, nz = -k.p.tx * k.side, w = k.p.r.w / 2 + 16; res.ryan = { road: k.road, p: k.p, side: -k.side, x: k.p.x + nx * w, z: k.p.z + nz * w }; }
+  return res;
+})());
+const crewLandmark = c => { const k = cornerOf()[c.id]; return k ? landmark('safe-' + c.id, c.name + "'s safe house", 'safe', k.p, k.side, 16, { crew: c.id, color: c.color, corner: true }) : landmark('safe-' + c.id, c.name + "'s safe house", 'safe', pointOnRoad(c.road, c.f), c.side, 16, { crew: c.id, color: c.color }); };
 // The post office and the Saturday market are in Mountain View, past the north edge of Eden Roc.
 // Their drop-offs are hand-off points on South Kopua Road, the road out of Eden Roc toward town in the map data.
 // (Volcano Road runs along the northwest edge, but the OSM data has no lane joining it inside the map.)
@@ -238,7 +290,7 @@ export const LANDMARKS = [
   landmark('avocado', 'Avocado orchard', 'stand', pointOnRoad('Lelia Street', 0.62), -1, 7, { fruit: 'avocado', color: '#5d7d2a' }),
   landmark('mtnapple', 'Mountain apple tree', 'stand', pointOnRoad('Ohia Avenue', 0.7), 1, 7, { fruit: 'mountain apple', color: '#c8215c' }),
   landmark('banana', 'Banana grove', 'stand', pointOnRoad('Ala Naualani Road', 0.3), -1, 7, { fruit: 'apple banana', color: '#e8d84a' }),
-  ...CREW.filter(c => c.road).map(c => landmark('safe-' + c.id, c.name + "'s safe house", 'safe', pointOnRoad(c.road, c.f), c.side, 16, { crew: c.id, color: c.color }))
+  ...CREW.filter(c => c.road).map(crewLandmark)
 ];
 export const START = (() => { const l = LANDMARKS[0]; return { x: l.stop.x, z: l.stop.z, h: Math.atan2(ft.p.tx, ft.p.tz) }; })();
 
